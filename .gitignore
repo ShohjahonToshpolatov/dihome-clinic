@@ -1,0 +1,21 @@
+# Runtime data and credentials remain on the clinic server.
+/data/
+/backups/
+/private/
+.env
+.env.*
+!.env.example
+
+# Dependencies and local checks are reproducible.
+node_modules/
+.npm-cache/
+coverage/
+*.log
+/checks-*.json
+/.counter-*
+/.catalogue-*
+/.full-report-*
+/qa-server.mjs
+
+# The local inventory contains deployment-specific account information.
+/DiHome-loyiha-toliq-tavsif.txt

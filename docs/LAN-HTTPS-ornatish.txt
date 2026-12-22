@@ -1,0 +1,210 @@
+DIHOME: KLINIKAGA BORGANDA O‘RNATISH VA LAN ORQALI ULASH
+
+Bu amaldagi 0.6.1 kodiga mos yo‘riqnoma va konfiguratsiya namunasi.
+Klinikaning kompyuterlari/IP/routeri ko‘rilmagan. Quyidagi 192.168.1.10
+faqat misol. Uni klinikadagi tanlangan serverning haqiqiy barqaror IPsi
+bilan almashtiring. Bu fayl joriy kompyuterda firewall yoki HTTPSni
+avtomatik yoqmaydi. Ushbu LAN sxemasi klinika qurilmalarida hali sinalmagan.
+
+1. AVVAL XO‘JAYINGA NAMOYISH
+
+O‘z noutbukingizda hozirgi localhost demosini ko‘rsating:
+bemor → shifokor/xizmat → to‘lov → chek → shifokor navbati → ko‘rik.
+Haqiqiy xodimlar, narxlar, palatalar, ish jadvali, printer va tarmoqni
+aniqlang. Namuna yozuvlarini haqiqiy bemor hisobi deb ishlatmang.
+
+2. QAYSI KOMPYUTER SERVER BO‘LADI?
+
+Xo‘jayinniki bo‘lishi shart emas. Ish vaqtida doim yoqilgan, barqaror,
+uyquga ketmaydigan kompyuter tanlanadi. Alohida kompyuter bo‘lsa qulay.
+Egasi o‘z kompyuteridan oddiy brauzerda owner hisobi bilan ham kiradi.
+Server vazifasi bilan owner foydalanuvchi roli boshqa-boshqa tushuncha.
+Server internetga majburiy ochilmaydi. Bazasi serverning o‘z diskida qoladi.
+
+3. LAN NIMA?
+
+LAN — klinika ichidagi mahalliy tarmoq. Server, kassir va shifokorlar
+bitta router/switchning ruxsat berilgan tarmog‘iga ulanadi.
+Server uchun kabel afzal. Wi-Fi ham mumkin, biroq guest tarmog‘i va
+qurilmalararo isolation ulanishni to‘sishi mumkin.
+
+Shifokor/kassir brauzeri
+        ↓ klinika LANi
+https://SERVER-IP (443, Caddy)
+        ↓ shu server ichida
+http://127.0.0.1:5081 (DiHome Node.js)
+        ↓
+serverdagi data/clinic.sqlite
+
+4. LOYIHANI SERVERGA JOYLASH
+
+Node.js 24 yoki undan yangi versiya kerak.
+Manba arxivini D diskka ShifoClinic papkasi shaklida oching.
+Natijada D:\ShifoClinic\package.json va src\server.mjs bo‘lsin.
+
+PowerShell:
+  Set-Location -LiteralPath 'D:\ShifoClinic'
+  node --version
+  npm.cmd ci --omit=dev
+
+Paketlarni birinchi o‘rnatish internet talab qiladi.
+Joriy bazani ko‘chirish kerak bo‘lsa avval Sozlamalar → Zaxira olish
+orqali yaxlit nusxa olinadi va nazorat ostida tiklanadi.
+Tirik SQLite/WAL fayllarini oddiy nusxalashga tayanmang.
+Manba arxivida joriy haqiqiy parollar, .env va bemor bazasi yo‘q.
+Bo‘sh nusxada demo hisoblar bo‘lishi mumkin; real ish uchun shaxsiy
+hisoblar va alohida tayyorlangan baza ishlatiladi.
+
+5. BARQAROR IP
+
+Serverdagi terminalda:
+  ipconfig
+
+Klinika Ethernet/Wi-Fi adapterining IPv4 qiymatini oling, VPNnikini emas.
+Masalan 192.168.1.10. Routerda server uchun DHCP reservation qo‘yiladi;
+boshqa qurilma bilan to‘qnashadigan ixtiyoriy IP tanlanmaydi.
+Tarmoqni klinika IT mas’uli bilan kelishib sozlang.
+
+6. NEGA FAQAT HTTP IP YETMAYDI?
+
+Hozirgi frontend crypto.randomUUID() ishlatadi. U HTTPS/localhost kabi
+secure contextda mavjud. Oddiy http://192.168... sahifada login chiqishi
+mumkin, ammo ayrim xizmat/to‘lov shakllari ishlamasligi mumkin.
+HTTP tarmoqdagi login va tibbiy ma’lumotni ham shifrlamaydi.
+Shu yo‘riqnomada mijozlar HTTPS, Node esa faqat server ichida HTTP ishlatadi.
+
+7. CADDY BILAN ICHKI HTTPS
+
+Caddy Windows binarini rasmiy manbadan oling:
+  https://caddyserver.com/docs/install
+
+Masalan D:\DiHomeServer\caddy.exe qilib joylang.
+D:\DiHomeServer\Caddyfile degan kengaytmasiz fayl yarating:
+
+  https://192.168.1.10 {
+      tls internal
+      reverse_proxy 127.0.0.1:5081
+  }
+
+192.168.1.10 ni serverning haqiqiy IPsiga almashtiring.
+
+D:\ShifoClinic\.env dagi boshqa qatorlar/API kalitlarini saqlagan holda
+quyidagi qiymatlarni qo‘shing yoki mavjud qatorlarni yangilang:
+
+  HOST=127.0.0.1
+  PORT=5081
+  COOKIE_SECURE=1
+  CLINIC_TRUST_PROXY=1
+
+Bu qiymatlar to‘g‘ri HTTPS reverse proxy uchun. Secure cookie yoqilgach
+oddiy HTTP orqali loginni sinamang; tizimga HTTPS manzildan kiring.
+LAN HTTPS IP mavjudligi Telegramga tashqaridan kirish manzili tayyor
+degani emas. CLINIC_PUBLIC_URL ni shunchaki localhostga almashtirmang.
+
+Eski Node jarayoni bo‘lsa saqlash ishlarini tugatib to‘xtating va qayta
+ishga tushiring. Start skripti allaqachon ishlayotgan serverni topsa
+yangi .env bilan avtomatik almashtirmaydi.
+
+Birinchi PowerShell oynasi:
+  Set-Location -LiteralPath 'D:\ShifoClinic'
+  npm.cmd start
+
+Ikkinchi PowerShell oynasi:
+  & 'D:\DiHomeServer\caddy.exe' validate --config 'D:\DiHomeServer\Caddyfile' --adapter caddyfile
+  & 'D:\DiHomeServer\caddy.exe' run --config 'D:\DiHomeServer\Caddyfile' --adapter caddyfile
+
+Node yoki Caddy konsoli yopilsa pilot qo‘lda ishga tushirilgan jarayon
+to‘xtashi mumkin. Real doimiy ish uchun avtomatik xizmat alohida sozlanadi.
+
+8. SERTIFIKATNI MIJOZLARDA ISHONCHLI QILISH
+
+Caddy ichki sertifikat markazi yaratadi. Har bir mijoz kompyuter shu
+klinikaga tegishli markazning ochiq root.crt sertifikatini ishonchli deb
+bilishi kerak. Bu kompyuterning ishonch sozlamasini o‘zgartiradi, shuning
+uchun klinika egasi/IT mas’uli nazoratida bajariladi.
+
+Odatiy Windows joyi, Caddy ishlayotgan Windows foydalanuvchisi ostida:
+  %APPDATA%\Caddy\pki\authorities\local\root.crt
+
+Maxsus data papka yoki xizmat hisobi bo‘lsa yo‘l farq qiladi.
+Aniq data joyini shu hisobdan caddy environ orqali tekshirish mumkin.
+Faqat root.crt ochiq sertifikati mijozlarga olib boriladi.
+root.key/private key va butun Caddy papkasini mijozlarga tarqatmang.
+
+Har bir Windows mijozda root.crt → Install Certificate → Local Machine
+→ Trusted Root Certification Authorities. Administrator ruxsati kerak.
+Brauzerni qayta ochib xatosiz HTTPS bo‘lishini tekshiring. Firefox kabi
+alohida sertifikat ombori ishlatadigan brauzerda qo‘shimcha ishonch
+sozlamasi kerak bo‘lishi mumkin. Ogohlantirishni shunchaki chetlab o‘tmang.
+
+Serverning o‘z brauzeri ham ushbu CAga ishonishi kerak; Caddy buni
+avtomatik bajara olmasa IT mas’uli o‘sha sertifikatni o‘rnatadi.
+Keyinchalik Caddyni boshqa Windows xizmat hisobiga ko‘chirganda CA/data
+joyini saqlash kerak, aks holda boshqa root hosil bo‘lishi mumkin.
+
+9. WINDOWS FIREWALL
+
+Faqat klinikaning ishonchli Private tarmog‘i uchun, serverda
+Administrator PowerShell orqali:
+
+  New-NetFirewallRule -DisplayName 'DiHome HTTPS LAN' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 443 -Profile Private -RemoteAddress LocalSubnet
+
+Managed Domain tarmog‘ida profil/qoidani tashkilot ITsi moslaydi.
+Firewallni to‘liq o‘chirmang. Routerda port forwarding yoqmang.
+Bu sxemada Node 5081 tashqi qurilmalarga ochilmaydi; Caddy unga
+shu kompyuter ichida ulanadi. Caddy admin portini ham LANga ochmang.
+
+10. QOLGAN KOMPYUTERLARDAN KIRISH
+
+Brauzerda, misoldagi IP o‘rniga haqiqiysini yozing:
+  https://192.168.1.10
+
+Har bir xodim o‘z login-paroli bilan kiradi. Baza va loyiha papkasi
+ularning kompyuteriga alohida ko‘chirilmaydi. Shared SQLite papkasi kerak emas.
+Brauzerga DiHome yorlig‘i/bookmark qo‘yish mumkin.
+clinic.local kabi nom avtomatik ishlamaydi; DNS/hosts alohida sozlanadi.
+IP bilan ishlash uchun internet domenini sotib olish shart emas.
+
+Ulanmasa mijozdagi PowerShell:
+  Test-NetConnection 192.168.1.10 -Port 443
+
+TcpTestSucceeded=False: IP, LAN, firewall, Caddy tinglashini tekshiring.
+Certificate xatosi: root ishonchi, noto‘g‘ri IP yoki qurilma sanasini tekshiring.
+502: Node ishlayaptimi va Caddy upstream 127.0.0.1:5081 to‘g‘rimi?
+Login qaytaverishi: HTTPS, COOKIE_SECURE va proxy sozlamalarini tekshiring.
+Formada randomUUID xatosi: oddiy HTTP sahifani emas, ishonchli HTTPSni oching.
+
+11. O‘RNATISHNI ISBOTLASH
+
+Namunaviy ma’lumot bilan kassirda bemor+xizmat+to‘lov+chek yarating.
+Shifokor kompyuterida shu bemor navbatda chiqqanini va ko‘rik saqlanishini
+tekshiring. Egasi o‘z brauzeridan tushum/tarixni ko‘rsin.
+Haqiqiy printerda kvitansiya chiqsin, nusxa ikki marta pul yozmasin.
+Maxfiy klinik matn kassir/oshxona hisobida ko‘rinmasligini tekshiring.
+Yaxlit backupni alohida xavfsiz joyga saqlang va tiklashni alohida nusxada
+sinang. Bitta qurilmada ochilgan sahifa ko‘p ish joyi tayyor degani emas.
+
+12. REAL ISH UCHUN TUGATILADIGAN QISMLAR
+
+Node va Caddy tanlangan barqaror hisoblar ostida Windows xizmat/task
+sifatida avtomatik start/restart va log bilan ishlashi kerak. Caddy uchun
+rasmiy Windows service yo‘riqnomasi mavjud. Joriy Start-Clinic.cmd bu
+ishni o‘zi bajaradigan installer emas.
+Kompyuterning ish vaqtida sleep holatiga ketishini oldini olish, UPS,
+tashqi avtomatik zaxira, disk huquqlari va texnik mas’ul belgilanadi.
+Server qayta yoqilgach har bir ish joyidan qayta kirib tekshiriladi.
+Demo ma’lumotlar bilan haqiqiy baza ajratiladi; haqiqiy staff, tarif,
+palata va ish tartibi tasdiqlanadi.
+
+Hozirgi kompyuterda bu o‘zgarishlar qo‘llanmagan. Ishlayotgan DiHome
+localhost rejimida qoldirilgan. Klinikada IP/tarmoq va uskunalar ma’lum
+bo‘lgach moslashtirib, boshidan oxirigacha tekshirib bajariladi.
+
+MANBALAR
+https://developer.mozilla.org/en-US/docs/Web/API/Crypto/randomUUID
+https://caddyserver.com/docs/automatic-https
+https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
+https://caddyserver.com/docs/conventions
+https://caddyserver.com/docs/install
+https://caddyserver.com/docs/running
+https://learn.microsoft.com/powershell/module/netsecurity/new-netfirewallrule

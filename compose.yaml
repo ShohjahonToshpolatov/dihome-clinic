@@ -1,0 +1,24 @@
+services:
+  clinic:
+    build: .
+    ports:
+      - "127.0.0.1:5081:5081"
+    environment:
+      CLINIC_TELEGRAM_TOKEN: ${CLINIC_TELEGRAM_TOKEN:-}
+      CLINIC_TELEGRAM_BOT_USERNAME: ${CLINIC_TELEGRAM_BOT_USERNAME:-}
+      CLINIC_PUBLIC_URL: ${CLINIC_PUBLIC_URL:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      CLINIC_TRUST_PROXY: ${CLINIC_TRUST_PROXY:-0}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      CLINIC_AI_ALLOW_PAID_FALLBACK: ${CLINIC_AI_ALLOW_PAID_FALLBACK:-0}
+      CLINIC_AI_DAILY_LIMIT: ${CLINIC_AI_DAILY_LIMIT:-100}
+    volumes:
+      - clinic-data:/app/data
+      - clinic-backups:/app/backups
+    restart: unless-stopped
+volumes:
+  clinic-data:
+  clinic-backups:
