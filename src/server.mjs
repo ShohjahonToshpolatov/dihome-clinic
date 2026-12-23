@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 import { TelegramBridge } from './telegram.mjs';
@@ -35,7 +36,10 @@ async function checkPassword(password, encoded) {
 async function body(req) {
   const parts = []; let length = 0;
   for await (const part of req) { length += part.length; if (length > 256000) fail('body_too_large', 413); parts.push(part); }
-  try { return JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch { fail('invalid_json'); }
+  let data;
+  try { data = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch { fail('invalid_json'); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) fail('invalid_json');
+  return data;
 }
 function csv(rows) {
   if (!rows.length) return '\uFEFF';
@@ -44,8 +48,32 @@ function csv(rows) {
   return '\uFEFF' + [keys, ...rows.map(r => keys.map(k => r[k]))].map(row => row.map(cell).join(',')).join('\r\n');
 }
 
-export async function createApp({ file = join(root, 'data', 'clinic.sqlite'), seed = true, now, backupDir = join(root, 'backups'),telegramOptions,helpOptions } = {}) {
-  const clinic = new Clinic({ file, seed, now });
+export async function createApp({ production = false, file = join(root, 'data', production ? 'clinic-live.sqlite' : 'clinic.sqlite'), seed = !production, now, backupDir = join(root, 'backups', production ? 'live' : ''),telegramOptions,helpOptions, ownerPassword = process.env.CLINIC_OWNER_PASSWORD } = {}) {
+  if (production && seed) throw new Error('Production cannot seed demo data.');
+  const newDatabase = file === ':memory:' || !existsSync(file);
+  if (production && newDatabase && (typeof ownerPassword !== 'string' || ownerPassword.length < 12 || ownerPassword.length > 128 || ownerPassword === 'Demo2026!')) {
+    throw new Error('First production start requires CLINIC_OWNER_PASSWORD (12–128 characters, not the demo password).');
+  }
+  if (production && !newDatabase) {
+    const probe = new DatabaseSync(file, {readOnly:true});
+    try {
+      const settingsExist = probe.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'").get();
+      if (!settingsExist || probe.prepare("SELECT value FROM settings WHERE key='production_initialized'").get()?.value !== '1')
+        throw new Error('Existing database is not initialized for production. Keep it intact and use a new live database.');
+    } finally { probe.close(); }
+  }
+  const clinic = new Clinic({ file, seed, now, production });
+  const live = clinic.get("SELECT value FROM settings WHERE key='production_initialized'")?.value === '1';
+  if (production && !live) {
+    if (!newDatabase) { clinic.close(); throw new Error('Existing database is not initialized for production. Keep it intact and use a new live database.'); }
+    const encoded = await hashPassword(ownerPassword);
+    clinic.tx(() => {
+      clinic.run("DELETE FROM services WHERE source_status='demo'");
+      clinic.run("UPDATE users SET password_hash=?,active=1,must_change_password=0 WHERE username='admin'", encoded);
+      clinic.run("UPDATE services SET active=0,source_status='unconfirmed'");
+      clinic.run("INSERT INTO settings(key,value) VALUES('production_initialized','1'),('accounts_personalized','1')");
+    });
+  }
   if (seed) {
     const password = process.env.CLINIC_DEMO_PASSWORD || 'Demo2026!';
     // Each user gets their own salt. These credentials are for a local demo only.
@@ -122,7 +150,7 @@ export async function createApp({ file = join(root, 'data', 'clinic.sqlite'), se
       const protocol=process.env.CLINIC_TRUST_PROXY==='1'&&req.headers['x-forwarded-proto']==='https'?'https':'http';
       const url = new URL(req.url, protocol+'://' + (req.headers.host || 'localhost'));
       const path = url.pathname;
-      if (req.method === 'GET' && path === '/api/health') return send(200, { ok: true, application: 'DiHome Medical Hospital', demo: true,personal_accounts:clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1' });
+      if (req.method === 'GET' && path === '/api/health') return send(200, { ok: true, application: 'DiHome Medical Hospital', demo: !production,personal_accounts:clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1' });
       if (!path.startsWith('/api/')) {
         if (req.method !== 'GET' || !publicFiles.has(path)) fail('not_found', 404);
         const target = join(publicDir, path === '/'||path==='/telegram-login' ? 'index.html' : path.slice(1));
@@ -350,10 +378,13 @@ export async function createApp({ file = join(root, 'data', 'clinic.sqlite'), se
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const app = await createApp();
+  const mode = process.env.CLINIC_MODE || 'production';
+  if (!['demo','production'].includes(mode)) throw new Error('CLINIC_MODE must be demo or production.');
+  const production = mode === 'production';
+  const app = await createApp({production});
   const port = Number(process.env.PORT || 5081), host = process.env.HOST || '127.0.0.1';
   app.telegram.start();
-  app.server.listen(port, host, () => console.log(`DiHome Medical Hospital: http://localhost:${port}\nDatabase: ${join(root, 'data', 'clinic.sqlite')}\n${app.clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1'?'Individual accounts enabled. Sign in with your own credentials.':'Demo login: admin / Demo2026!'}`));
+  app.server.listen(port, host, () => console.log(`DiHome Medical Hospital: http://localhost:${port}\nDatabase: ${join(root, 'data', production ? 'clinic-live.sqlite' : 'clinic.sqlite')}\n${app.clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1'?'Individual accounts enabled. Sign in with your own credentials.':'Demo login: admin / Demo2026!'}`));
   const stop = () => {app.telegram.stop();app.server.close(() => { app.clinic.close(); process.exit(0); });};
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

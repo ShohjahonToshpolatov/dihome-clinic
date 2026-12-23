@@ -34,7 +34,7 @@ https://SERVER-IP (443, Caddy)
         ↓ shu server ichida
 http://127.0.0.1:5081 (DiHome Node.js)
         ↓
-serverdagi data/clinic.sqlite
+serverdagi data/clinic-live.sqlite
 
 4. LOYIHANI SERVERGA JOYLASH
 
@@ -52,8 +52,11 @@ Joriy bazani ko‘chirish kerak bo‘lsa avval Sozlamalar → Zaxira olish
 orqali yaxlit nusxa olinadi va nazorat ostida tiklanadi.
 Tirik SQLite/WAL fayllarini oddiy nusxalashga tayanmang.
 Manba arxivida joriy haqiqiy parollar, .env va bemor bazasi yo‘q.
-Bo‘sh nusxada demo hisoblar bo‘lishi mumkin; real ish uchun shaxsiy
-hisoblar va alohida tayyorlangan baza ishlatiladi.
+Yangi o‘rnatishda ishchi rejim standart. .env.example dan .env nusxasini
+yarating, CLINIC_MODE=production va 12+ belgili noyob
+CLINIC_OWNER_PASSWORD ni belgilang. Owner login admin.
+Avvalgi data/clinic.sqlite saqlanadi; yangi baza clinic-live.sqlite.
+Batafsil: ISHCHI-REJIM.txt.
 
 5. BARQAROR IP
 

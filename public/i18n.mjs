@@ -19,6 +19,8 @@ const dictionary = {
   'nav.audit': ['Harakatlar tarixi','Журнал действий','Activity log'],
   main: ['KLINIKA','КЛИНИКА','CLINIC'], management: ['BOSHQARUV','УПРАВЛЕНИЕ','MANAGEMENT'],
   workspace: ['Klinika boshqaruvi','Управление клиникой','Clinic management'],
+  live_mode: ['Ishchi tizim','Рабочая система','Live system'],
+  live_note: ['Klinika ma’lumotlari maxfiy.','Данные клиники конфиденциальны.','Clinic data is confidential.'],
   demo: ['Mahalliy demo','Локальная демоверсия','Local demo'],
   demo_note: ['Namunaviy ma’lumotlar. Haqiqiy bemor ma’lumoti kiritilmagan.','Демонстрационные данные. Реальные данные пациентов не используются.','Sample data. No real patient records.'],
   greeting: ['Xush kelibsiz, {name}','Добро пожаловать, {name}','Welcome, {name}'],

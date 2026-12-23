@@ -58,9 +58,10 @@ const addDay = (value) =>
   new Date(Date.parse(value) + 86400000).toISOString().slice(0, 10);
 
 export class Clinic extends CrmMethods {
-  constructor({ file = ":memory:", seed = true, now = () => new Date() } = {}) {
+  constructor({ file = ":memory:", seed = true, now = () => new Date(), production = false } = {}) {
     super();
     this.now = now;
+    this.production = production;
     if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
     this.db
@@ -103,6 +104,10 @@ export class Clinic extends CrmMethods {
     this.run(
       "INSERT OR IGNORE INTO settings VALUES('address','Toshkent · Demo klinika')",
     );
+    if (seed && this.get("SELECT value FROM settings WHERE key='production_initialized'")) {
+      this.close();
+      throw new Error("Refusing to seed a production database.");
+    }
     const staff = [
       [1, "admin", "Klinika administratori", "admin", ""],
       [2, "reception", "Madina Karimova", "reception", ""],
@@ -113,7 +118,7 @@ export class Clinic extends CrmMethods {
       [7, "manager", "Klinika rahbari", "manager", ""],
       [8, "doctor2", "Dr. Umida Sobirova", "doctor", "Terapevt"],
     ];
-    for (const row of staff)
+    for (const row of (production ? staff.slice(0, 1) : staff))
       this.run(
         "INSERT OR IGNORE INTO users(id,username,name,role,specialty) VALUES(?,?,?,?,?)",
         ...row,

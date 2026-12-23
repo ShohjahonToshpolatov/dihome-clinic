@@ -1,0 +1,33 @@
+DIHOME — KLINIKA UCHUN TOZA ISHCHI BAZA (0.6.1 asosidagi tuzatish)
+
+1. Eski baza va backupni hech qachon o'chirmang yoki almashtirmang.
+   Ushbu rejim yangi klinika o'rnatilishi uchun; mavjud real bazani
+   ko'chirish alohida, tekshirilgan migratsiyani talab qiladi.
+2. Loyiha papkasida npm ci --omit=dev bajaring.
+3. .env.example dan .env nusxasini yarating. Unda quyidagilarni belgilang:
+     CLINIC_MODE=production
+     CLINIC_OWNER_PASSWORD="BU_YERGA_OZINGIZNING_KUCHLI_PAROLINGIZ"
+   Parolni namuna sifatida yozilgan matn bilan qoldirmang. Kamida 12 belgi.
+   LAN HTTPS (Caddy sozlanganidan keyin):
+     HOST=127.0.0.1
+     PORT=5081
+     COOKIE_SECURE=1
+     CLINIC_TRUST_PROXY=1
+   Oddiy localhost sinovida COOKIE_SECURE=0 va CLINIC_TRUST_PROXY=0.
+4. npm start. Owner login: admin; parol: o'zingiz tanlagan parol.
+   Ishchi baza data/clinic-live.sqlite; demo baza data/clinic.sqlite.
+   Ishchi backup backups/live/ papkasida (demo backupdan alohida).
+   Birinchi muvaffaqiyatli ishga tushirishdan keyin .env dan
+   CLINIC_OWNER_PASSWORD qatorini olib tashlang; CLINIC_MODE=production qolsin (bu standart rejim).
+   Keyinchalik startup owner parolini qayta o'rnatmaydi.
+5. Owner sozlamasida xodimlar uchun individual akkaunt yarating
+   yoki mavjud ishchi bazada xodimni boshqaring.
+   Yangi ishchi bazada faqat owner hisob mavjud; demo xodimlar yo'q.
+6. Katalog xizmatlari dastlab tasdiqlanmagan. Har birini narxi bilan
+   tasdiqlang yoki yangi xizmat kiriting. Palata va krovatlar bo'sh:
+   haqiqiy palata, krovat nomi, bir kunlik tarifni owner panelida kiriting.
+7. Test operatsiyalarini demo bazada bajaring. Ishchi bazaga haqiqatdan
+   bo'lmagan bemor/to'lov yozmang. Demo kerak bo‘lsa faqat alohida CLINIC_MODE=demo va port bilan oching.
+8. Real ish oldidan printer, HTTPS, xodim huquqlari, backup va alohida
+   nusxada backup tiklash, server qayta yoqilishi sinovlari zarur.
+   Ushbu yangilanish avtomatik Windows xizmati yoki tashqi backupni o'rnatmaydi.

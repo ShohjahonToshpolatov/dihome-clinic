@@ -119,3 +119,57 @@ test('patient and bed editing endpoints enforce their roles', async t => {
   const allowed = await fetch(base+'/api/beds/update',{method:'POST',headers:headers(auth),body:JSON.stringify({id:2,name:'101-B',ward:'Standart',daily_rate:100000})});
   assert.equal(allowed.status,201);
 });
+
+test('JSON scalar and array request bodies produce 400, not a server error', async t => {
+  const { base } = await setup(t), auth = await login(base);
+  for (const body of ['null', '[]', 'true', '"text"']) {
+    const r = await fetch(base+'/api/patients', { method:'POST', headers:headers(auth), body });
+    assert.equal(r.status,400);
+    assert.equal((await r.json()).error,'invalid_json');
+  }
+});
+
+test('production starts clean, rejects demo login, preserves data on restart and blocks demo seeding', async t => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(),'dihome-live-')), file = join(dir,'clinic-live.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  await assert.rejects(serverModule.createApp({file,production:true,ownerPassword:'Demo2026!'}),/CLINIC_OWNER_PASSWORD/);
+  const app = await serverModule.createApp({file,production:true,ownerPassword:'UniqueTestOwner!2026'});
+  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+  const base = 'http://127.0.0.1:'+app.server.address().port;
+  try {
+    assert.equal((await (await fetch(base+'/api/health')).json()).demo,false);
+    assert.equal((await login(base)).response.status,401);
+    assert.equal((await login(base,'cashier','UniqueTestOwner!2026')).response.status,401);
+    const auth = await login(base,'admin','UniqueTestOwner!2026');
+    assert.equal(auth.response.status,200);
+    const state = await (await fetch(base+'/api/state',{headers:headers(auth)})).json();
+    assert.equal(state.patients.length,0);
+    assert.equal(state.beds.length,0);
+    assert.equal(state.services.length,0);
+    assert.equal(state.users.length,1);
+    assert.equal(state.users.filter(u=>u.active).length,1);
+    assert.equal(state.payments.length,0);
+    assert.equal(state.expenses.length,0);
+    assert.equal(state.stock.length,0);
+    assert.equal(state.appointments.length,0);
+    assert.ok(state.audit.every(row=>row.action==='auth.login'));
+    const userResponse = await fetch(base+'/api/users',{method:'POST',headers:headers(auth),body:JSON.stringify({username:'new_cashier',name:'Test Cashier',role:'cashier',password:'NewCashierTest2026!'})});
+    assert.equal(userResponse.status,201);
+    const cashier = await login(base,'new_cashier','NewCashierTest2026!');
+    assert.equal(cashier.response.status,200);
+    const bedResponse = await fetch(base+'/api/beds',{method:'POST',headers:headers(auth),body:JSON.stringify({ward:'Test ward',name:'1-A',daily_rate:180000})});
+    assert.equal(bedResponse.status,201);
+    const response = await fetch(base+'/api/patients',{method:'POST',headers:headers(auth),body:JSON.stringify({name:'Test only',sex:'male'})});
+    assert.equal(response.status,201);
+  } finally { await new Promise(resolve=>app.server.close(resolve)); app.clinic.close(); }
+  const restart = await serverModule.createApp({file,production:true,ownerPassword:''});
+  assert.equal(restart.clinic.get('SELECT COUNT(*) n FROM patients').n,1);
+  assert.equal(restart.clinic.get('SELECT COUNT(*) n FROM users').n,2);
+  assert.equal(restart.clinic.get("SELECT username FROM users WHERE id=2").username,'new_cashier');
+  assert.equal(restart.clinic.get('SELECT daily_rate FROM beds WHERE id=1').daily_rate,180000);
+  restart.clinic.close();
+  await assert.rejects(serverModule.createApp({file}),/Refusing to seed/);
+});

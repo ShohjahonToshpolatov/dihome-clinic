@@ -67,7 +67,7 @@ function applyBaseDiHomeProfile(c) {
       ['laboratory','Sotiboldiyev Durbek','laboratory','Laborant shifokor','laboratory','catalogue','08:00','20:00'],
       ['diagnostics','UZI mutaxassisi','diagnostics','Diagnostika','ultrasound','demo','09:00','20:00']
     ];
-    for(const u of staff) c.run("INSERT OR IGNORE INTO users(username,name,role,specialty,department_code,source_status,work_start,work_end,work_days) VALUES(?,?,?,?,?,?,?,?,'1,2,3,4,5,6')",...u);
+    for(const u of (c.production ? [] : staff)) c.run("INSERT OR IGNORE INTO users(username,name,role,specialty,department_code,source_status,work_start,work_end,work_days) VALUES(?,?,?,?,?,?,?,?,'1,2,3,4,5,6')",...u);
     // Preserve already posted service prices; only classify the old demo catalogue.
     for(const [name,dept,kind] of [['LOR konsultatsiyasi','lor','consultation'],['Terapevt konsultatsiyasi','therapy','consultation'],['Umumiy qon tahlili','laboratory','laboratory'],['UZI tekshiruvi','ultrasound','diagnostic'],['Muolaja','therapy','procedure']]) c.run('UPDATE services SET department_code=?,kind=?,source_status=? WHERE name=?',dept,kind,'demo',name);
     const add=(name,price,dept,kind,status='catalogue')=>{

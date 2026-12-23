@@ -12,6 +12,8 @@
 
 Manzil: http://localhost:5081
 
+**Yangi standart ishchi rejim:** yangi o‘rnatishda demo bemorlar, to‘lovlar, palatalar va xodimlar yaratilmaydi. Avval `.env.example` faylidan `.env` nusxasini yaratib, `CLINIC_MODE=production` va o‘zingiz tanlagan kamida 12 belgili `CLINIC_OWNER_PASSWORD` parolini belgilang. Owner login: `admin`. `data/clinic-live.sqlite` mustaqil ishchi baza; eski `data/clinic.sqlite` o‘chirilmaydi. Mavjud real bazani avtomatik almashtirmang. Batafsil: [ISHCHI-REJIM.txt](ISHCHI-REJIM.txt). Quyidagi demo hisoblar faqat alohida `CLINIC_MODE=demo` rejimida ishlaydi.
+
 Node.js 24 yoki undan yangi versiya kerak. Excel eksporti uchun paketlar `package-lock.json` bo‘yicha o‘rnatiladi. Yangi nusxada avval `npm ci --omit=dev` bajaring; `Start-Clinic.cmd` yetishmayotgan paketlarni birinchi ishga tushishda o‘zi o‘rnatadi. Buning uchun internet kerak, keyingi mahalliy ishda internet talab qilinmaydi. Docker majburiy emas. `Start-Clinic.cmd` ni oching yoki loyiha papkasida `npm start` buyrug‘ini bajaring. Server dastlab faqat shu kompyuterning `127.0.0.1` manzilida ishlaydi.
 
 **Hisoblar**
