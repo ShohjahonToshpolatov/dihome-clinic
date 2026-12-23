@@ -257,6 +257,7 @@ export class CrmMethods {
           a.patient_id !== p.id ||
           a.doctor_id !== doctorId ||
           a.status === "cancelled" ||
+          (this.counterOnly && actor.role === "cashier" && a.status !== "waiting") ||
           this.get("SELECT id FROM crm_visits WHERE appointment_id=?", a.id))
       )
         fail("invalid_appointment");

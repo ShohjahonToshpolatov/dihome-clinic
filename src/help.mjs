@@ -175,6 +175,22 @@ export class HelpAssistant {
       daily_limit: this.dailyLimit,
     };
   }
+  editionArticle(article, actor, lang) {
+    const localized=localizeArticle(article, lang);
+    if(!this.c.counterOnly)return localized;
+    if(actor.role==='cashier'){
+      const notice=helpText(["Saqlangan yozuvlarni faqat owner tuzatadi yoki bekor qiladi. Kassir yangi yozuv, to‘lov, smena va owner tasdiqlagan so‘rovni bajarishi mumkin.","Только владелец исправляет или отменяет сохранённые записи. Кассир добавляет новые записи, платежи, смены и исполняет одобренные запросы.","Only the owner corrects or cancels saved records. Cashiers add new records, take payments, manage shifts and execute approved requests."],lang);
+      if(article.id==='front-edit')localized.steps=[notice];
+      else if(article.id==='front-booking'||article.id==='followups')localized.steps=[...localized.steps.slice(0,2),notice];
+      else if(article.id==='wards')localized.steps=[localized.steps[0],notice,helpText(["Palata almashtirish va bemorni chiqarish uchun ownerga murojaat qiling.","Для перевода или выписки обратитесь к владельцу.","Ask the owner to transfer or discharge the patient."],lang)];
+      else localized.steps.push(notice);
+    }
+    if(actor.role==='admin'&&article.route==='#doctor'){
+      localized.route='#reception';
+      localized.steps=[helpText(["Shifokorlar ro‘yxatda hisob uchun saqlanadi. Qabul va navbat sahifasidan qabulni yakunlang; tibbiy xulosa shifokorning o‘z yozuvida qoladi.","Врачи сохраняются в справочнике для учёта. Завершите приём на странице очереди; медицинское заключение ведёт врач.","Doctors are directory entries for reporting. Complete the appointment from Reception; clinical notes remain with the clinician."],lang)];
+    }
+    return localized;
+  }
   manual(actor, lang = "uz-Latn") {
     permit(actor, helpRoles);
     return {
@@ -182,7 +198,7 @@ export class HelpAssistant {
       role: actor.role,
       articles: helpArticles
         .filter((a) => a.roles.includes(actor.role))
-        .map((a) => localizeArticle(a, lang)),
+        .map((a) => this.editionArticle(a, actor, lang)),
     };
   }
   result(status, ids, actor, lang, extra = {}) {
@@ -196,7 +212,7 @@ export class HelpAssistant {
       articles: ids
         .map((id) => allowed.find((a) => a.id === id))
         .filter(Boolean)
-        .map((a) => localizeArticle(a, lang)),
+        .map((a) => this.editionArticle(a, actor, lang)),
       ...extra,
     };
   }

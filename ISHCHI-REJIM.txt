@@ -15,8 +15,8 @@ DIHOME — KLINIKA UCHUN TOZA ISHCHI BAZA (0.6.1 asosidagi tuzatish)
      CLINIC_TRUST_PROXY=1
    Oddiy localhost sinovida COOKIE_SECURE=0 va CLINIC_TRUST_PROXY=0.
 4. npm start. Owner login: admin; parol: o'zingiz tanlagan parol.
-   Ishchi baza data/clinic-live.sqlite; demo baza data/clinic.sqlite.
-   Ishchi backup backups/live/ papkasida (demo backupdan alohida).
+   Ishchi baza data/clinic-counter-live.sqlite; demo baza data/clinic-counter-demo.sqlite.
+   Ishchi backup backups/counter-live/ papkasida (demo backupdan alohida).
    Birinchi muvaffaqiyatli ishga tushirishdan keyin .env dan
    CLINIC_OWNER_PASSWORD qatorini olib tashlang; CLINIC_MODE=production qolsin (bu standart rejim).
    Keyinchalik startup owner parolini qayta o'rnatmaydi.

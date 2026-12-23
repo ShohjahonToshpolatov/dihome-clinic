@@ -1,3 +1,5 @@
+> **Reception/Owner alohida variant:** [RECEPTION-OWNER.md](RECEPTION-OWNER.md). Bu branchda faqat owner va kassir login qiladi. Ishchi baza `data/clinic-counter-live.sqlite`. Asosiy to‘liq variant `main` branchda saqlanadi. Pastdagi eski to‘liq variant yo‘riqnomalaridagi boshqa rollar bu branchda login qilmaydi.
+
 **Yangi kompyuterga clone qilish:** [kodni olish va ishga tushirish](docs/CLONE-VA-ISHGA-TUSHIRISH.md). Repository kodni saqlaydi; haqiqiy baza va maxfiy sozlamalar alohida ko‘chiriladi.
 
 **0.6.1:** Klinikadan yuborilgan rasmga mos 4 bo‘lim va narxi tasdiqlanishini kutayotgan 7 konsultatsiya qo‘shildi. Sozlamalar → Narx kutilayotgan xizmatlar. Tafsilot: `DiHome-yonalishlar.md`.

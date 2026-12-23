@@ -20,6 +20,13 @@ if(existsSync(join(root,'.env')))loadEnvFile(join(root,'.env'));
 const publicDir = join(root, 'public');
 const cashRoles = ['admin', 'manager', 'cashier'];
 const allClinical = ['admin', 'manager', 'reception', 'doctor', 'nurse', 'cashier','laboratory','diagnostics'];
+// Reception edition: only new business records and explicit append-only operations.
+const counterWritePaths = new Set([
+  '/api/logout','/api/password','/api/help/chat','/api/telegram/link-code','/api/telegram/unlink',
+  '/api/patients','/api/appointments','/api/crm/visits','/api/reservations','/api/admissions',
+  '/api/payments','/api/orders','/api/shifts/open','/api/shifts/close','/api/approvals','/api/approvals/execute'
+]);
+const counterLoginRoles = new Set(['admin','cashier']);
 const publicFiles = new Set(['/', '/telegram-login', '/index.html', '/app.mjs', '/operations-ui.mjs','/control-ui.mjs','/help.css','/help-ui.mjs','/help-i18n.mjs','/crm.css','/crm-ui.mjs','/crm-i18n.mjs','/i18n.mjs', '/clinical-i18n.mjs','/documents.mjs','/print.mjs','/print.css','/style.css', '/icon.svg','/logo.svg']);
 
 async function hashPassword(password) {
@@ -48,7 +55,7 @@ function csv(rows) {
   return '\uFEFF' + [keys, ...rows.map(r => keys.map(k => r[k]))].map(row => row.map(cell).join(',')).join('\r\n');
 }
 
-export async function createApp({ production = false, file = join(root, 'data', production ? 'clinic-live.sqlite' : 'clinic.sqlite'), seed = !production, now, backupDir = join(root, 'backups', production ? 'live' : ''),telegramOptions,helpOptions, ownerPassword = process.env.CLINIC_OWNER_PASSWORD } = {}) {
+export async function createApp({ production = false, counterOnly = false, file = join(root, 'data', counterOnly ? (production ? 'clinic-counter-live.sqlite' : 'clinic-counter-demo.sqlite') : (production ? 'clinic-live.sqlite' : 'clinic.sqlite')), seed = !production, now, backupDir = join(root, 'backups', counterOnly ? (production ? 'counter-live' : 'counter-demo') : (production ? 'live' : '')),telegramOptions,helpOptions, ownerPassword = process.env.CLINIC_OWNER_PASSWORD } = {}) {
   if (production && seed) throw new Error('Production cannot seed demo data.');
   const newDatabase = file === ':memory:' || !existsSync(file);
   if (production && newDatabase && (typeof ownerPassword !== 'string' || ownerPassword.length < 12 || ownerPassword.length > 128 || ownerPassword === 'Demo2026!')) {
@@ -60,9 +67,12 @@ export async function createApp({ production = false, file = join(root, 'data', 
       const settingsExist = probe.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'").get();
       if (!settingsExist || probe.prepare("SELECT value FROM settings WHERE key='production_initialized'").get()?.value !== '1')
         throw new Error('Existing database is not initialized for production. Keep it intact and use a new live database.');
+      const edition = probe.prepare("SELECT value FROM settings WHERE key='clinic_edition'").get()?.value;
+      if (counterOnly !== (edition === 'counter')) throw new Error('Database belongs to another edition; use the matching database.');
     } finally { probe.close(); }
   }
   const clinic = new Clinic({ file, seed, now, production });
+  clinic.counterOnly = counterOnly;
   const live = clinic.get("SELECT value FROM settings WHERE key='production_initialized'")?.value === '1';
   if (production && !live) {
     if (!newDatabase) { clinic.close(); throw new Error('Existing database is not initialized for production. Keep it intact and use a new live database.'); }
@@ -72,6 +82,8 @@ export async function createApp({ production = false, file = join(root, 'data', 
       clinic.run("UPDATE users SET password_hash=?,active=1,must_change_password=0 WHERE username='admin'", encoded);
       clinic.run("UPDATE services SET active=0,source_status='unconfirmed'");
       clinic.run("INSERT INTO settings(key,value) VALUES('production_initialized','1'),('accounts_personalized','1')");
+      if(counterOnly)clinic.run("INSERT INTO settings(key,value) VALUES('clinic_edition','counter')");
+      if(counterOnly)clinic.run("UPDATE settings SET value='A4' WHERE key='receipt_paper'");
     });
   }
   if (seed) {
@@ -87,7 +99,7 @@ export async function createApp({ production = false, file = join(root, 'data', 
 
   function buildState(user) {
     const today = clinic.today();
-    const state = { telegram:telegram.status(user),user: safeUser(user), today, settings: Object.fromEntries(clinic.all('SELECT key,value FROM settings WHERE key!=?', 'demo_seeded').map(s => [s.key, s.value])), diets: clinic.all("SELECT diet,COUNT(*) count FROM admissions WHERE status='active' GROUP BY diet") };
+    const state = { counter_only:counterOnly, telegram:telegram.status(user),user: safeUser(user), today, settings: Object.fromEntries(clinic.all('SELECT key,value FROM settings WHERE key!=?', 'demo_seeded').map(s => [s.key, s.value])), diets: clinic.all("SELECT diet,COUNT(*) count FROM admissions WHERE status='active' GROUP BY diet") };
     if(allClinical.includes(user.role)&&!['laboratory','diagnostics'].includes(user.role))state.crm=clinic.crmState(user);
     state.departments=clinic.all("SELECT d.*,(SELECT COUNT(*) FROM services s WHERE s.department_code=d.code AND s.active=0 AND s.source_status='unconfirmed') pending_services FROM departments d ORDER BY d.name");
     if(user.role==='admin') state.service_drafts=clinic.all("SELECT * FROM services WHERE active=0 AND source_status='unconfirmed' ORDER BY name");
@@ -150,7 +162,7 @@ export async function createApp({ production = false, file = join(root, 'data', 
       const protocol=process.env.CLINIC_TRUST_PROXY==='1'&&req.headers['x-forwarded-proto']==='https'?'https':'http';
       const url = new URL(req.url, protocol+'://' + (req.headers.host || 'localhost'));
       const path = url.pathname;
-      if (req.method === 'GET' && path === '/api/health') return send(200, { ok: true, application: 'DiHome Medical Hospital', demo: !production,personal_accounts:clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1' });
+      if (req.method === 'GET' && path === '/api/health') return send(200, { ok: true, application: 'DiHome Medical Hospital', demo: !production,counter_only:counterOnly,personal_accounts:clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1' });
       if (!path.startsWith('/api/')) {
         if (req.method !== 'GET' || !publicFiles.has(path)) fail('not_found', 404);
         const target = join(publicDir, path === '/'||path==='/telegram-login' ? 'index.html' : path.slice(1));
@@ -172,7 +184,7 @@ export async function createApp({ production = false, file = join(root, 'data', 
         // Equal work for unknown usernames reduces account enumeration differences.
         const dummy = clinic.get("SELECT password_hash FROM users WHERE username='admin'")?.password_hash;
         const valid = await checkPassword(data.password, user?.password_hash || dummy);
-        if (!user || !valid) {
+        if (!user || !valid || (counterOnly && !counterLoginRoles.has(user.role))) {
           attempts.set(key, { count: (prior?.until > time ? prior.count : 0) + 1, until: time + 600000 });
           if (attempts.size > 1000) for (const [k, v] of attempts) if (v.until < time) attempts.delete(k);
           fail('invalid_credentials', 401);
@@ -184,11 +196,12 @@ export async function createApp({ production = false, file = join(root, 'data', 
         clinic.audit(user, 'auth.login', user.id);
         res.setHeader('Set-Cookie', sessionCookie(token)); return send(200, { user: safeUser(user), csrf });
       }
-      if(path==='/api/telegram/login'&&req.method==='POST'){const data=await body(req);const user=telegram.consumeLogin(data.token);clinic.run('DELETE FROM sessions WHERE expires_at<?',clinic.stamp());const sessionToken=randomBytes(32).toString('hex'),csrf=randomBytes(24).toString('hex');clinic.tx(()=>{clinic.run('INSERT INTO sessions VALUES(?,?,?,?)',sessionToken,user.id,csrf,new Date(+clinic.now()+8*3600000).toISOString());clinic.run('INSERT INTO telegram_sessions VALUES(?,?)',sessionToken,user.id);clinic.audit(user,'auth.login',user.id,{method:'telegram'});});res.setHeader('Set-Cookie',sessionCookie(sessionToken));return send(200,{user:safeUser(user),csrf});}
+      if(path==='/api/telegram/login'&&req.method==='POST'){const data=await body(req);const user=telegram.consumeLogin(data.token);if(counterOnly&&!counterLoginRoles.has(user.role))fail('forbidden',403);clinic.run('DELETE FROM sessions WHERE expires_at<?',clinic.stamp());const sessionToken=randomBytes(32).toString('hex'),csrf=randomBytes(24).toString('hex');clinic.tx(()=>{clinic.run('INSERT INTO sessions VALUES(?,?,?,?)',sessionToken,user.id,csrf,new Date(+clinic.now()+8*3600000).toISOString());clinic.run('INSERT INTO telegram_sessions VALUES(?,?)',sessionToken,user.id);clinic.audit(user,'auth.login',user.id,{method:'telegram'});});res.setHeader('Set-Cookie',sessionCookie(sessionToken));return send(200,{user:safeUser(user),csrf});}
       const token = /(?:^|;\s*)shifo_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
       const session = token ? clinic.get('SELECT s.*,u.name,u.username,u.role,u.specialty,u.department_code,u.must_change_password FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND u.active=1 AND s.expires_at>?', token, clinic.stamp()) : null;
       if (!session) fail('authentication_required', 401);
       const user = { ...session, id: session.user_id };
+      if(counterOnly&&!counterLoginRoles.has(user.role))fail('forbidden',403);
       if (req.method === 'POST' && req.headers['x-csrf-token'] !== session.csrf) fail('forbidden', 403);
       if(user.must_change_password&&!['/api/session','/api/password','/api/logout'].includes(path))fail('password_change_required',403);
       if (req.method === 'GET') {
@@ -239,6 +252,11 @@ export async function createApp({ production = false, file = join(root, 'data', 
         fail('not_found', 404);
       }
       const data = await body(req);
+      if(counterOnly && user.role==='cashier') {
+        if(!counterWritePaths.has(path))fail('forbidden',403);
+        // A refund is posted only via an owner-approved request, never via direct payment input.
+        if(path==='/api/payments' && (data.kind==='refund'||Object.hasOwn(data,'approval_id')))fail('forbidden',403);
+      }
       if(path==='/api/help/chat')return send(200,await help.answer(data,user));
       if (path === '/api/logout') { clinic.run('DELETE FROM sessions WHERE token=?', token); res.setHeader('Set-Cookie', sessionCookie('')); return send(200, { ok: true }); }
       const actions = {
@@ -307,9 +325,9 @@ export async function createApp({ production = false, file = join(root, 'data', 
       }
       if (path === '/api/users') {
         permit(user, ['admin']);
-        if (typeof data.username !== 'string' || !/^[a-z0-9_.-]{3,40}$/.test(data.username) || !roles.includes(data.role) || typeof data.name !== 'string' || !data.name.trim() || data.name.length > 150) fail('invalid_user');
+        if (typeof data.username !== 'string' || !/^[a-z0-9_.-]{3,40}$/.test(data.username) || !(counterOnly ? ['cashier','doctor'].includes(data.role) : roles.includes(data.role)) || typeof data.name !== 'string' || !data.name.trim() || data.name.length > 150) fail('invalid_user');
         if (clinic.get('SELECT id FROM users WHERE username=?', data.username)) fail('username_exists', 409);
-        const encoded = await hashPassword(data.password);
+        const encoded = counterOnly&&data.role==='doctor' ? null : await hashPassword(data.password);
         const department=String(data.department_code||'');if(department&&!clinic.get('SELECT code FROM departments WHERE code=?',department))fail('invalid_user');
         const id = clinic.run('INSERT INTO users(username,name,role,specialty,password_hash,department_code) VALUES(?,?,?,?,?,?)', data.username, data.name.trim(), data.role, String(data.specialty || '').slice(0, 100), encoded,department);
         clinic.audit(user, 'user.create', id); return send(201, { id });
@@ -331,8 +349,8 @@ export async function createApp({ production = false, file = join(root, 'data', 
         clinic.audit(user,'user.status',target.id,{before:target.active,after:data.active?1:0});return send(200,{ok:true});
       }
       if(path==='/api/users/reset-password') {
-        permit(user,['admin']);const target=clinic.get('SELECT id,username,name FROM users WHERE id=?',Number(data.id));if(!target)fail('not_found',404);
-        if(target.id===user.id)fail('cannot_reset_self');const password=randomBytes(15).toString('base64url');const encoded=await hashPassword(password);
+        permit(user,['admin']);const target=clinic.get('SELECT id,username,name,role FROM users WHERE id=?',Number(data.id));if(!target)fail('not_found',404);
+        if(target.id===user.id)fail('cannot_reset_self');if(counterOnly&&!counterLoginRoles.has(target.role))fail('forbidden',403);const password=randomBytes(15).toString('base64url');const encoded=await hashPassword(password);
         clinic.tx(()=>{clinic.run('UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?',encoded,target.id);clinic.run('DELETE FROM sessions WHERE user_id=?',target.id);clinic.run('DELETE FROM telegram_login_tokens WHERE user_id=?',target.id);clinic.run('DELETE FROM telegram_link_codes WHERE user_id=?',target.id);clinic.audit(user,'user.password_reset',target.id,{username:target.username,reason:String(data.reason||'Owner reset').slice(0,1000)});});
         return send(200,{...target,password,must_change_password:true});
       }
@@ -381,10 +399,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const mode = process.env.CLINIC_MODE || 'production';
   if (!['demo','production'].includes(mode)) throw new Error('CLINIC_MODE must be demo or production.');
   const production = mode === 'production';
-  const app = await createApp({production});
+  const app = await createApp({production,counterOnly:true});
   const port = Number(process.env.PORT || 5081), host = process.env.HOST || '127.0.0.1';
   app.telegram.start();
-  app.server.listen(port, host, () => console.log(`DiHome Medical Hospital: http://localhost:${port}\nDatabase: ${join(root, 'data', production ? 'clinic-live.sqlite' : 'clinic.sqlite')}\n${app.clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1'?'Individual accounts enabled. Sign in with your own credentials.':'Demo login: admin / Demo2026!'}`));
+  app.server.listen(port, host, () => console.log(`DiHome Medical Hospital: http://localhost:${port}\nDatabase: ${join(root, 'data', production ? 'clinic-counter-live.sqlite' : 'clinic-counter-demo.sqlite')}\n${app.clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1'?'Individual accounts enabled. Sign in with your own credentials.':'Demo login: admin / Demo2026!'}`));
   const stop = () => {app.telegram.stop();app.server.close(() => { app.clinic.close(); process.exit(0); });};
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
