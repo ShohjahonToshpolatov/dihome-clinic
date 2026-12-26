@@ -13,6 +13,7 @@ import { Clinic, ClinicError, fail, permit, roles } from './clinic.mjs';
 import { receiptMarkup, orderMarkup, prescriptionMarkup, queueMarkup, printPage } from '../public/documents.mjs';
 import { exportCrmXlsx } from './crm-export.mjs';
 import { languages } from '../public/i18n.mjs';
+import { CameraMonitor } from './camera.mjs';
 
 const scrypt = promisify(scryptCallback);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,6 +23,8 @@ const cashRoles = ['admin', 'manager', 'cashier'];
 const allClinical = ['admin', 'manager', 'reception', 'doctor', 'nurse', 'cashier','laboratory','diagnostics'];
 const publicFiles = new Set(['/', '/telegram-login', '/index.html', '/app.mjs', '/operations-ui.mjs','/control-ui.mjs','/help.css','/help-ui.mjs','/help-i18n.mjs','/crm.css','/crm-ui.mjs','/crm-i18n.mjs','/i18n.mjs', '/clinical-i18n.mjs','/documents.mjs','/print.mjs','/print.css','/style.css', '/icon.svg','/logo.svg']);
 
+publicFiles.add('/camera-ui.mjs');
+publicFiles.add('/camera.css');
 async function hashPassword(password) {
   if (typeof password !== 'string' || password.length < 8 || password.length > 128) fail('password_length');
   const salt = randomBytes(16).toString('hex');
@@ -48,7 +51,8 @@ function csv(rows) {
   return '\uFEFF' + [keys, ...rows.map(r => keys.map(k => r[k]))].map(row => row.map(cell).join(',')).join('\r\n');
 }
 
-export async function createApp({ production = false, file = join(root, 'data', production ? 'clinic-live.sqlite' : 'clinic.sqlite'), seed = !production, now, backupDir = join(root, 'backups', production ? 'live' : ''),telegramOptions,helpOptions, ownerPassword = process.env.CLINIC_OWNER_PASSWORD } = {}) {
+export const defaultDatabaseFile = (production, configured=process.env.CLINIC_DB_FILE) => resolve(root, configured || join('data',production?'clinic-live.sqlite':'clinic.sqlite'));
+export async function createApp({ production = false, file = defaultDatabaseFile(production), seed = !production, now, backupDir = join(root, 'backups', production ? 'live' : ''),telegramOptions,helpOptions, ownerPassword = process.env.CLINIC_OWNER_PASSWORD } = {}) {
   if (production && seed) throw new Error('Production cannot seed demo data.');
   const newDatabase = file === ':memory:' || !existsSync(file);
   if (production && newDatabase && (typeof ownerPassword !== 'string' || ownerPassword.length < 12 || ownerPassword.length > 128 || ownerPassword === 'Demo2026!')) {
@@ -63,6 +67,7 @@ export async function createApp({ production = false, file = join(root, 'data', 
     } finally { probe.close(); }
   }
   const clinic = new Clinic({ file, seed, now, production });
+  const camera = new CameraMonitor(clinic);
   const live = clinic.get("SELECT value FROM settings WHERE key='production_initialized'")?.value === '1';
   if (production && !live) {
     if (!newDatabase) { clinic.close(); throw new Error('Existing database is not initialized for production. Keep it intact and use a new live database.'); }
@@ -150,6 +155,12 @@ export async function createApp({ production = false, file = join(root, 'data', 
       const protocol=process.env.CLINIC_TRUST_PROXY==='1'&&req.headers['x-forwarded-proto']==='https'?'https':'http';
       const url = new URL(req.url, protocol+'://' + (req.headers.host || 'localhost'));
       const path = url.pathname;
+      if(path==='/api/camera/events'&&req.method==='POST'){
+        if(req.headers.origin)fail('forbidden',403);
+        if(!String(req.headers['content-type']||'').startsWith('application/json'))fail('json_required',415);
+        camera.authenticate(req.headers.authorization);
+        const result=camera.ingest(await body(req));return send(result.duplicate?200:201,result);
+      }
       if (req.method === 'GET' && path === '/api/health') return send(200, { ok: true, application: 'DiHome Medical Hospital', demo: !production,personal_accounts:clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1' });
       if (!path.startsWith('/api/')) {
         if (req.method !== 'GET' || !publicFiles.has(path)) fail('not_found', 404);
@@ -192,6 +203,12 @@ export async function createApp({ production = false, file = join(root, 'data', 
       if (req.method === 'POST' && req.headers['x-csrf-token'] !== session.csrf) fail('forbidden', 403);
       if(user.must_change_password&&!['/api/session','/api/password','/api/logout'].includes(path))fail('password_change_required',403);
       if (req.method === 'GET') {
+        if(path==='/api/camera')return send(200,camera.list(user,Object.fromEntries(url.searchParams)));
+        if(path==='/api/camera/export'){
+          const data=camera.list(user,Object.fromEntries(url.searchParams));
+          res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="dihome-camera.csv"'});
+          res.end(csv(data.events.map(({candidates,...e})=>({...e,candidate_count:candidates.length}))));return;
+        }
         const locale=languages.some(([code])=>code===url.searchParams.get('lang'))?url.searchParams.get('lang'):'uz-Latn';
         const paper=['58','80','A4'].includes(url.searchParams.get('paper'))?url.searchParams.get('paper'):'80';
         const settings=()=>Object.fromEntries(clinic.all('SELECT key,value FROM settings').map(r=>[r.key,r.value]));
@@ -239,6 +256,10 @@ export async function createApp({ production = false, file = join(root, 'data', 
         fail('not_found', 404);
       }
       const data = await body(req);
+      if(path==='/api/camera/config')return send(200,camera.configure(data,user));
+      if(path==='/api/camera/token')return send(200,camera.rotateToken(user));
+      if(path==='/api/camera/review')return send(200,camera.review(data,user));
+      if(path==='/api/camera/demo')return send(201,camera.demo(user));
       if(path==='/api/help/chat')return send(200,await help.answer(data,user));
       if (path === '/api/logout') { clinic.run('DELETE FROM sessions WHERE token=?', token); res.setHeader('Set-Cookie', sessionCookie('')); return send(200, { ok: true }); }
       const actions = {
@@ -373,8 +394,10 @@ export async function createApp({ production = false, file = join(root, 'data', 
     }
   });
   server.requestTimeout = 30000;
-  server.on('close',()=>telegram.stop());
-  return { server, clinic,telegram,help };
+  const cameraTimer=setInterval(()=>{try{camera.process();}catch(error){console.error('Camera review processing failed:',error.message);}},30000);
+  cameraTimer.unref();
+  server.on('close',()=>{clearInterval(cameraTimer);telegram.stop();});
+  return { server, clinic,telegram,help,camera };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -384,7 +407,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const app = await createApp({production});
   const port = Number(process.env.PORT || 5081), host = process.env.HOST || '127.0.0.1';
   app.telegram.start();
-  app.server.listen(port, host, () => console.log(`DiHome Medical Hospital: http://localhost:${port}\nDatabase: ${join(root, 'data', production ? 'clinic-live.sqlite' : 'clinic.sqlite')}\n${app.clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1'?'Individual accounts enabled. Sign in with your own credentials.':'Demo login: admin / Demo2026!'}`));
+  app.server.listen(port, host, () => console.log(`DiHome Medical Hospital: http://localhost:${port}\nDatabase: ${defaultDatabaseFile(production)}\n${app.clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1'?'Individual accounts enabled. Sign in with your own credentials.':'Demo login: admin / Demo2026!'}`));
   const stop = () => {app.telegram.stop();app.server.close(() => { app.clinic.close(); process.exit(0); });};
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

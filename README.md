@@ -1,3 +1,10 @@
+**0.7.0 — Windows kamera nazorati:** Agent DVR’dan reception hodisalari, owner dashboardi, vaqt bo‘yicha video oynasi, qabul/to‘lov nomzodlari, izohli tekshiruv, CSV va mavjud Telegram botiga xabarlar. Bir reception kamerasi uchun. Kamera ulash va AI sozlash joyida bajariladi; avtomatik o‘g‘rilik xulosasi chiqarilmaydi.
+
+- **[Klinikada tezkor ketma-ketlik](docs/KLINIKADA-TEZKOR.md)**
+- **[Batafsil Windows o‘rnatish va muammolarni hal qilish](docs/AGENT-DVR-WINDOWS.md)**
+- Mavjud klinikaga yangilash: `scripts/Update-Clinic.ps1` — eski `.env` va `data`ni saqlaydi, zaxira oladi. Asl baza manzilini avval `CLINIC_DB_FILE` orqali belgilang.
+- Agent ulanishi: `scripts/Setup-Camera-Bridge.ps1` — lokal navbat, qayta yuborish va startup task. Kalitni owner dashboardidan yarating. O‘rnatish skriptlari kompyuterda o‘zingiz bajarganingizdagina o‘zgarish qiladi.
+
 **Yangi kompyuterga clone qilish:** [kodni olish va ishga tushirish](docs/CLONE-VA-ISHGA-TUSHIRISH.md). Repository kodni saqlaydi; haqiqiy baza va maxfiy sozlamalar alohida ko‘chiriladi.
 
 **0.6.1:** Klinikadan yuborilgan rasmga mos 4 bo‘lim va narxi tasdiqlanishini kutayotgan 7 konsultatsiya qo‘shildi. Sozlamalar → Narx kutilayotgan xizmatlar. Tafsilot: `DiHome-yonalishlar.md`.

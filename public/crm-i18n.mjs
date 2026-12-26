@@ -1,4 +1,11 @@
 export const crmTranslations = {
+  'nav.camera':['Kamera nazorati','Контроль камер','Camera monitoring'],
+  'desc.camera':['Reception hodisalari va kassa yozuvlarini tekshirish','Проверка событий приёмной и кассы','Review reception events and transaction records'],
+  'notice.camera_review':['Reception hodisasini tekshiring','Проверьте событие приёмной','Review reception event'],
+  'notice.camera_offline':['Kamera uzildi','Камера отключена','Camera disconnected'],
+  'audit.camera.configure':['Kamera sozlandi','Камера настроена','Configured camera'],
+  'audit.camera.token.rotate':['Kamera ulash kaliti almashtirildi','Ключ камеры изменён','Rotated camera key'],
+  'audit.camera.review':['Kamera hodisasi tekshirildi','Событие камеры проверено','Reviewed camera event'],
   counter_workspace: ['Kassir / registrator paneli','Панель кассира / регистратора','Cashier / reception workspace'],
   'err.full_payment_required': ['Bu qabul uchun to‘liq to‘lov zarur. Avval kassada bemorning hisobini to‘liq yoping.','Для приёма необходима полная оплата. Сначала закройте счёт пациента в кассе.','Full payment is required. Settle the patient account at the cashier first.'],
 

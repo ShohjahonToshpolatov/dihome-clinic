@@ -26,6 +26,12 @@ function setup(t) {
   });
   return { c, b, calls };
 }
+test('camera Telegram alerts include event time and open the camera dashboard',async t=>{
+  const {c,b,calls}=setup(t);b.bind(b.createLinkCode(owner).code,'1001','1001');
+  c.run('INSERT INTO crm_notifications(kind,title,details,created_at) VALUES(?,?,?,?)','camera_review','Reception hodisasi',JSON.stringify({occurred_at:'2026-12-22T07:00:00Z'}),c.stamp());
+  await b.deliverNotifications();const message=calls.find(c=>c.method==='sendMessage').payload;
+  assert.match(message.text,/12:00:00/);assert.equal(message.reply_markup.inline_keyboard[0][0].url,'https://clinic.example/#camera');
+});
 test("unconfigured Telegram does not make network calls and reports setup status", (t) => {
   const { c, calls } = setup(t);
   const b = new module.TelegramBridge(c, {

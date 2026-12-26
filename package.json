@@ -1,6 +1,6 @@
 {
   "name": "dihome-clinic",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node src/server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check src/clinic.mjs && node --check src/server.mjs && node --check src/profile.mjs && node --check public/app.mjs && node --check public/operations-ui.mjs && node --check public/documents.mjs && node --check public/i18n.mjs && node --check public/control-ui.mjs && node --check public/clinical-i18n.mjs && node --check src/verify.mjs && node --check src/errors.mjs && node --check src/crm.mjs && node --check src/crm-export.mjs && node --check src/telegram.mjs && node --check public/crm-ui.mjs && node --check public/crm-i18n.mjs && node --check src/help.mjs && node --check src/help-manual.mjs && node --check public/help-ui.mjs && node --check public/help-i18n.mjs && node --check src/counter.mjs"
+    "check": "node --check src/clinic.mjs && node --check src/server.mjs && node --check src/profile.mjs && node --check public/app.mjs && node --check public/operations-ui.mjs && node --check public/documents.mjs && node --check public/i18n.mjs && node --check public/control-ui.mjs && node --check public/clinical-i18n.mjs && node --check src/verify.mjs && node --check src/errors.mjs && node --check src/crm.mjs && node --check src/crm-export.mjs && node --check src/telegram.mjs && node --check public/crm-ui.mjs && node --check public/crm-i18n.mjs && node --check src/help.mjs && node --check src/help-manual.mjs && node --check public/help-ui.mjs && node --check public/help-i18n.mjs && node --check src/counter.mjs && node --check src/camera.mjs && node --check public/camera-ui.mjs"
   },
   "dependencies": {
     "exceljs": "^4.4.0"

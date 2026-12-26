@@ -281,13 +281,16 @@ export class TelegramBridge {
       );
     for (const row of rows) {
       try {
+        const cameraNotice=['camera_review','camera_offline'].includes(row.kind);
+        const cameraTime=cameraNotice?JSON.parse(row.details).occurred_at:null;
+        const cameraText=cameraTime&&Number.isFinite(Date.parse(cameraTime))?' · '+new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Tashkent',dateStyle:'short',timeStyle:'medium'}).format(new Date(cameraTime))+' (Toshkent)':'';
         for (const owner of owners)
           await this.call("sendMessage", {
             chat_id: owner.chat_id,
             text:
               "DiHome: " +
               translate("notice." + row.kind, "uz-Latn") +
-              ". Tafsilotlarni tizimdagi Xabarnomalar bo‘limidan ko‘ring.",
+              cameraText + (cameraNotice?'. Kamera nazorati bo‘limida tekshiring.':". Tafsilotlarni tizimdagi Xabarnomalar bo‘limidan ko‘ring."),
             ...(this.publicUrl
               ? {
                   reply_markup: {
@@ -295,7 +298,7 @@ export class TelegramBridge {
                       [
                         {
                           text: "Tizimni ochish",
-                          url: this.publicUrl + "/#notifications",
+                          url: this.publicUrl + (cameraNotice?'/#camera':"/#notifications"),
                         },
                       ],
                     ],
