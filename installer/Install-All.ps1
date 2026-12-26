@@ -1,0 +1,108 @@
+param([Parameter(Mandatory=$true)][string]$JobFile)
+$ErrorActionPreference='Stop'
+[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+$job=Get-Content -LiteralPath $JobFile -Raw | ConvertFrom-Json
+$root=(Resolve-Path -LiteralPath $job.clinic_path).Path
+$source=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+function Step($message){Write-Output $message}
+function SignedDownload($url,$path,$publisher){
+ Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path
+ $signature=Get-AuthenticodeSignature -LiteralPath $path
+ if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch $publisher){throw 'Downloaded installer signature was not accepted.'}
+}
+function SetEnv($name,$value){
+ if($value -match '[\r\n]'){throw 'Invalid setting value'}
+ $path=Join-Path $root '.env';$lines=@(Get-Content -LiteralPath $path | Where-Object {$_ -notmatch ('^'+[regex]::Escape($name)+'=')})
+ $lines+=($name+'='+$value);[IO.File]::WriteAllLines($path,$lines,[Text.UTF8Encoding]::new($false))
+}
+function Agent($command,$parameters=@{}){
+ $query=($parameters.GetEnumerator()|ForEach-Object {[Uri]::EscapeDataString($_.Key)+'='+[Uri]::EscapeDataString([string]$_.Value)}) -join '&'
+ $reply=Invoke-RestMethod -Uri ('http://127.0.0.1:8090/command/'+$command+'?'+$query) -TimeoutSec 20
+ if($reply.error -or $reply.status -eq 'Command not found' -or $reply.status -eq 'error'){throw ('Agent step needs attention: '+$command)}
+ return $reply
+}
+try{
+ if((Get-Content (Join-Path $root 'package.json') -Raw|ConvertFrom-Json).name -ne 'dihome-clinic'){throw 'Choose the original DiHome folder.'}
+ $database=[IO.Path]::GetFullPath($job.database_path)
+ if(-not(Test-Path -LiteralPath $database -PathType Leaf)){throw 'Original live database file not found.'}
+ if(-not(Test-Path -LiteralPath (Join-Path $root '.env'))){throw 'Original .env file not found.'}
+ if($job.rtsp -notmatch '^rtsps?://'){throw 'Camera RTSP address is required.'}
+ Step '1/8: DiHome owner hisobi va zaxira tekshirilmoqda...'
+ $session=New-Object Microsoft.PowerShell.Commands.WebRequestSession
+ $login=Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/login' -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
+ if($login.user.role -ne 'admin' -or $login.user.must_change_password){throw 'An active owner account with a completed password change is required.'}
+ $health=Invoke-RestMethod 'http://127.0.0.1:5081/api/health'
+ if($health.demo){throw 'Production DiHome must be running before installation.'}
+ $headers=@{'x-csrf-token'=$login.csrf}
+ Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/backup' -Method Post -ContentType 'application/json' -Body '{}' -WebSession $session -Headers $headers | Out-Null
+ Step '2/8: Windows dasturlari tekshirilmoqda...'
+ $nodeCommand=Get-Command node.exe -ErrorAction SilentlyContinue
+ if(-not $nodeCommand -or [int]((& $nodeCommand.Source --version).TrimStart('v').Split('.')[0]) -lt 24){
+  $index=Invoke-RestMethod 'https://nodejs.org/dist/index.json'
+  $version=($index|Where-Object {$_.version -match '^v24\.'}|Select-Object -First 1).version
+  $msi=Join-Path $PSScriptRoot 'node-install.msi'
+  SignedDownload ('https://nodejs.org/dist/'+$version+'/node-'+$version+'-x64.msi') $msi 'OpenJS|Node.js'
+  $install=Start-Process msiexec.exe -ArgumentList @('/i',('"'+$msi+'"'),'/qn','/norestart') -Wait -PassThru -WindowStyle Hidden
+  if($install.ExitCode -notin @(0,3010)){throw 'Node.js installation failed.'}
+  $env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')
+ }
+ Step '3/8: Eski DiHome xavfsiz toxtatilmoqda...'
+ $listener=Get-NetTCPConnection -LocalPort 5081 -State Listen -ErrorAction SilentlyContinue|Select-Object -First 1
+ if($listener){
+  $process=Get-CimInstance Win32_Process -Filter ('ProcessId='+$listener.OwningProcess)
+  if($process.Name -ne 'node.exe' -or $process.CommandLine -notmatch [regex]::Escape((Join-Path $root 'src\server.mjs'))){throw 'Close the existing DiHome console with Ctrl+C, then press Install again. Other processes were not stopped.'}
+  $task=Get-ScheduledTask -TaskName 'DiHomeClinic' -ErrorAction SilentlyContinue
+  if($task){Stop-ScheduledTask -TaskName 'DiHomeClinic'}
+  Stop-Process -Id $listener.OwningProcess -Force
+ }
+ $originalEnv=Join-Path $root 'private\installer-env-before.txt';New-Item -ItemType Directory -Path (Split-Path $originalEnv) -Force|Out-Null
+ if(-not(Test-Path $originalEnv)){Copy-Item -LiteralPath (Join-Path $root '.env') -Destination $originalEnv}
+ SetEnv 'CLINIC_DB_FILE' ($database.Replace('\','/'));SetEnv 'CLINIC_MODE' 'production';SetEnv 'CLINIC_AGENT_POLL' '1'
+ & (Join-Path $source 'scripts\Update-Clinic.ps1') -ClinicPath $root
+ Step '4/8: Paketlar va avtomatik ishga tushish...'
+ Push-Location $root
+ try{& npm.cmd ci --omit=dev --no-audit --no-fund;if($LASTEXITCODE -ne 0){throw 'Dependency installation failed.'}}finally{Pop-Location}
+ $node=(Get-Command node.exe).Source;$ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+ $runner=Join-Path $root 'scripts\Run-Clinic-Task.ps1'
+ $action=New-ScheduledTaskAction -Execute $ps -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$runner+'" -NodePath "'+$node+'"') -WorkingDirectory $root
+ $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+ Register-ScheduledTask -TaskName DiHomeClinic -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) -Settings $settings -User SYSTEM -RunLevel Highest -Force|Out-Null
+ Start-ScheduledTask -TaskName DiHomeClinic
+ for($i=0;$i -lt 30;$i++){try{$ready=Invoke-RestMethod 'http://127.0.0.1:5081/api/health' -TimeoutSec 2;if($ready.ok){break}}catch{};Start-Sleep -Seconds 1}
+ if(-not $ready.ok){throw 'DiHome startup failed. See private/logs.'}
+ Step '5/8: Agent DVR ornatilmoqda...'
+ try{$agentStatus=Agent 'getStatus'}catch{$agentStatus=$null}
+ if(-not $agentStatus){
+  $setup=Join-Path $PSScriptRoot 'AgentDVRSetup.exe'
+  SignedDownload 'https://github.com/ispysoftware/agent-install-scripts/releases/download/v8.4.4.0/AgentDVRSetup_8_4_4_0.exe' $setup 'iSpy|Developer.?In.?A.?Box'
+  $installed=Start-Process -FilePath $setup -ArgumentList '/S /NOFIREWALL /PORT=8090' -Wait -PassThru -WindowStyle Hidden
+  if($installed.ExitCode -ne 0){throw 'Agent DVR installer failed.'}
+ }
+ $agentStatus=$null
+ for($i=0;$i -lt 45;$i++){try{$agentStatus=Agent 'getStatus';break}catch{};Start-Sleep -Seconds 1}
+ if(-not $agentStatus){throw 'Agent API unavailable on port 8090. Check Agent service or API authentication.'}
+ Step '6/8: Reception kamerasi qoshilmoqda...'
+ $objects=Agent 'getObjects';$managed=@($objects.objectList|Where-Object {$_.notes -eq 'DiHome managed reception'})
+ if($managed.Count -gt 1){throw 'More than one managed reception camera found.'}
+ $parameters=@{name='DiHome Reception';substream=$job.rtsp;mainstream=$job.rtsp;username=$job.camera_user;password=$job.camera_password;alerts=1;record=1;raw=1;fps=5;notes='DiHome managed reception'}
+ if($managed.Count -eq 1){$parameters.ot=2;$parameters.oid=$managed[0].id}
+ $camera=Agent 'addCamera' $parameters
+ Step '7/8: DiHome kamera ulanishi sozlanmoqda...'
+ $login=Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/login' -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
+ Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/camera/config' -Method Post -ContentType 'application/json' -Body (@{agent_url='http://127.0.0.1:8090';camera_id=[string]$camera.oid;name='Reception';wait_minutes=10}|ConvertTo-Json) -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}|Out-Null
+ $pending=$false
+ try{Agent 'setAIFind' @{ot=2;oid=$camera.oid;objects='person'}|Out-Null;Agent 'setaimode' @{ot=2;oid=$camera.oid;ai='object';mode='detected'}|Out-Null;Agent 'objectdetecton' @{ot=2;oid=$camera.oid}|Out-Null}catch{$pending=$true}
+ Step '8/8: Yakuniy tekshiruv...'
+ $state=Agent 'getObject' @{ot=2;oid=$camera.oid}
+ if(-not $state.data.connected){$pending=$true}
+ Step 'DiHome yangilandi, startup va kamera API polling ulandi. Actions / bridge kaliti talab qilinmaydi.'
+ Step 'Agent DVR oynasida biznes litsenziya, Internal AI modeli, reception hududi va disk saqlash limitini tekshiring. Haqiqiy person hodisasi bilan sinang.'
+ if($pending){Step 'HOLAT: KAMERA / AI SOZLASHNI YAKUNLASH KERAK.'}else{Step 'HOLAT: ULANDI. AI ANIQLIGI VA VIDEO SAQLASHNI JOYIDA SINANG.'}
+ Start-Process 'http://127.0.0.1:5081/#camera'
+ Start-Process 'http://127.0.0.1:8090'
+}catch{
+ Step 'ORNATISH TOXTADI. Avval bajarilgan amallar saqlangan. Zaxiralar klinika backups papkasida.'
+ $safeMessage=$_.Exception.Message.Split([Environment]::NewLine)[0]
+ if($safeMessage -match 'rtsp|https?://|password='){Step 'Kamera yoki server ulanishini tekshiring.'}else{Step ('Sabab: '+$safeMessage)}
+ exit 1
+}finally{Remove-Item -LiteralPath $JobFile -Force -ErrorAction SilentlyContinue}

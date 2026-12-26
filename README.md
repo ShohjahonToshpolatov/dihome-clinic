@@ -1,3 +1,5 @@
+**Windows uchun bitta EXE:** [DiHome Camera Setup qo‘llanmasi](docs/BITTA-EXE.md). Mavjud klinikani zaxiralash/yangilash, dasturlarni o‘rnatish, startup va kamera API polling’ini birlashtiradi. Kamera ma’lumotlari foydalanuvchidan olinadi; biznes litsenziya, AI model va haqiqiy kamera sinovi joyida yakunlanadi.
+
 **0.7.0 — Windows kamera nazorati:** Agent DVR’dan reception hodisalari, owner dashboardi, vaqt bo‘yicha video oynasi, qabul/to‘lov nomzodlari, izohli tekshiruv, CSV va mavjud Telegram botiga xabarlar. Bir reception kamerasi uchun. Kamera ulash va AI sozlash joyida bajariladi; avtomatik o‘g‘rilik xulosasi chiqarilmaydi.
 
 - **[Klinikada tezkor ketma-ketlik](docs/KLINIKADA-TEZKOR.md)**

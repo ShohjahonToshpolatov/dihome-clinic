@@ -19,3 +19,4 @@ coverage/
 
 # The local inventory contains deployment-specific account information.
 /DiHome-loyiha-toliq-tavsif.txt
+/installer/build/

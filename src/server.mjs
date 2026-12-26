@@ -14,6 +14,7 @@ import { receiptMarkup, orderMarkup, prescriptionMarkup, queueMarkup, printPage 
 import { exportCrmXlsx } from './crm-export.mjs';
 import { languages } from '../public/i18n.mjs';
 import { CameraMonitor } from './camera.mjs';
+import { AgentPoller } from './agent-poller.mjs';
 
 const scrypt = promisify(scryptCallback);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,6 +69,7 @@ export async function createApp({ production = false, file = defaultDatabaseFile
   }
   const clinic = new Clinic({ file, seed, now, production });
   const camera = new CameraMonitor(clinic);
+  const agentPoller = new AgentPoller(camera);
   const live = clinic.get("SELECT value FROM settings WHERE key='production_initialized'")?.value === '1';
   if (production && !live) {
     if (!newDatabase) { clinic.close(); throw new Error('Existing database is not initialized for production. Keep it intact and use a new live database.'); }
@@ -203,7 +205,7 @@ export async function createApp({ production = false, file = defaultDatabaseFile
       if (req.method === 'POST' && req.headers['x-csrf-token'] !== session.csrf) fail('forbidden', 403);
       if(user.must_change_password&&!['/api/session','/api/password','/api/logout'].includes(path))fail('password_change_required',403);
       if (req.method === 'GET') {
-        if(path==='/api/camera')return send(200,camera.list(user,Object.fromEntries(url.searchParams)));
+        if(path==='/api/camera')return send(200,{...camera.list(user,Object.fromEntries(url.searchParams)),polling:{enabled:agentPoller.enabled,error:agentPoller.lastError||''}});
         if(path==='/api/camera/export'){
           const data=camera.list(user,Object.fromEntries(url.searchParams));
           res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="dihome-camera.csv"'});
@@ -396,7 +398,8 @@ export async function createApp({ production = false, file = defaultDatabaseFile
   server.requestTimeout = 30000;
   const cameraTimer=setInterval(()=>{try{camera.process();}catch(error){console.error('Camera review processing failed:',error.message);}},30000);
   cameraTimer.unref();
-  server.on('close',()=>{clearInterval(cameraTimer);telegram.stop();});
+  server.on('listening',()=>agentPoller.start());
+  server.on('close',()=>{clearInterval(cameraTimer);agentPoller.stop();telegram.stop();});
   return { server, clinic,telegram,help,camera };
 }
 
