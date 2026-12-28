@@ -27,6 +27,7 @@ function Agent($command,$parameters=@{}){
  return $reply
 }
 try{
+ if($clinicUri.Scheme -eq 'https' -and -not(Test-Path -LiteralPath $job.caddy_config)){throw 'Select the original Caddyfile before updating.'}
  if($fresh){
   if(Get-NetTCPConnection -LocalPort 5081 -State Listen -ErrorAction SilentlyContinue){throw 'Port 5081 is in use. Stop the previous clinic before a fresh installation; its files are not deleted.'}
   & (Join-Path $PSScriptRoot 'New-Clinic.ps1') -ClinicPath $root -OwnerPassword $job.owner_password
@@ -40,6 +41,13 @@ try{
  Step '1/8: DiHome owner hisobi va zaxira tekshirilmoqda...'
  $session=New-Object Microsoft.PowerShell.Commands.WebRequestSession
  if(-not $fresh){
+ if(-not(Get-NetTCPConnection -LocalPort 5081 -State Listen -ErrorAction SilentlyContinue)){
+  $existingNode=(Get-Command node.exe -ErrorAction Stop).Source
+  Start-Process -FilePath $existingNode -ArgumentList ('"'+(Join-Path $root 'src\server.mjs')+'"') -WorkingDirectory $root -WindowStyle Hidden|Out-Null
+  $oldReady=$false
+  for($i=0;$i -lt 20;$i++){try{$probe=Invoke-RestMethod 'http://127.0.0.1:5081/api/health' -TimeoutSec 2;if($probe.ok){$oldReady=$true;break}}catch{};Start-Sleep -Seconds 1}
+  if(-not $oldReady){throw 'Existing DiHome did not start from the selected folder.'}
+ }
  $login=Invoke-RestMethod -Uri ($clinicUrl+'/api/login') -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
  if($login.user.role -ne 'admin' -or $login.user.must_change_password){throw 'An active owner account with a completed password change is required.'}
  $health=Invoke-RestMethod 'http://127.0.0.1:5081/api/health'
@@ -83,7 +91,13 @@ try{
  for($i=0;$i -lt 30;$i++){try{$ready=Invoke-RestMethod 'http://127.0.0.1:5081/api/health' -TimeoutSec 2;if($ready.ok){break}}catch{};Start-Sleep -Seconds 1}
  if(-not $ready.ok){throw 'DiHome startup failed. See private/logs.'}
  if($fresh){SetEnv 'CLINIC_OWNER_PASSWORD' ''}
- if($job.enable_camera -ne '1'){Step 'CHEK FORMATI YANGILANDI. DiHome ichidan chekni oching, 58/80 mm va Windows printerini tanlang.';Start-Process 'http://127.0.0.1:5081';exit 0}
+ $caddyEnabled=$clinicUri.Scheme -eq 'https'
+ if($caddyEnabled){& (Join-Path $root 'scripts\Install-Caddy-Startup.ps1') -ClinicPath $root -CaddyConfig $job.caddy_config}
+ # Save only after the original HTTPS endpoint is healthy; no certificate bypass.
+ $finalHealth=Invoke-RestMethod -Uri ($clinicUrl+'/api/health') -TimeoutSec 10
+ if(-not $finalHealth.ok){throw 'Existing clinic address is not healthy.'}
+ & (Join-Path $root 'scripts\Save-Launcher.ps1') -ClinicPath $root -ClinicUrl $clinicUrl -Caddy:$caddyEnabled -LauncherExe $job.launcher_exe
+ if($job.enable_camera -ne '1'){Step 'CHEK YANGILANDI. Keyingi safar shu EXE tizimni ishga tushiradi. Kassirda Xprinter va 80 mm ni tanlang.';Start-Process $clinicUrl;exit 0}
  Step '5/8: Agent DVR ornatilmoqda...'
  try{$agentStatus=Agent 'getStatus'}catch{$agentStatus=$null}
  if(-not $agentStatus){
@@ -112,7 +126,7 @@ try{
  Step 'DiHome yangilandi, startup va kamera API polling ulandi. Actions / bridge kaliti talab qilinmaydi.'
  Step 'Agent DVR oynasida biznes litsenziya, Internal AI modeli, reception hududi va disk saqlash limitini tekshiring. Haqiqiy person hodisasi bilan sinang.'
  if($pending){Step 'HOLAT: KAMERA / AI SOZLASHNI YAKUNLASH KERAK.'}else{Step 'HOLAT: ULANDI. AI ANIQLIGI VA VIDEO SAQLASHNI JOYIDA SINANG.'}
- Start-Process 'http://127.0.0.1:5081/#camera'
+ Start-Process ($clinicUrl+'/#camera')
  Start-Process 'http://127.0.0.1:8090'
 }catch{
  Step 'ORNATISH TOXTADI. Avval bajarilgan amallar saqlangan. Zaxiralar klinika backups papkasida.'
