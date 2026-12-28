@@ -2,7 +2,8 @@ param([Parameter(Mandatory=$true)][string]$JobFile)
 $ErrorActionPreference='Stop'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 $job=Get-Content -LiteralPath $JobFile -Raw | ConvertFrom-Json
-$root=(Resolve-Path -LiteralPath $job.clinic_path).Path
+$root=[IO.Path]::GetFullPath($job.clinic_path)
+$fresh=$job.new_install -eq '1'
 $source=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $clinicUrl=if($job.clinic_url){$job.clinic_url.TrimEnd('/')}else{'http://127.0.0.1:5081'}
 $clinicUri=[Uri]$clinicUrl
@@ -26,19 +27,26 @@ function Agent($command,$parameters=@{}){
  return $reply
 }
 try{
+ if($fresh){
+  if(Get-NetTCPConnection -LocalPort 5081 -State Listen -ErrorAction SilentlyContinue){throw 'Port 5081 is in use. Stop the previous clinic before a fresh installation; its files are not deleted.'}
+  & (Join-Path $PSScriptRoot 'New-Clinic.ps1') -ClinicPath $root -OwnerPassword $job.owner_password
+  $job.owner='admin';$job.database_path=Join-Path $root 'data\clinic-live.sqlite'
+ }
  if((Get-Content (Join-Path $root 'package.json') -Raw|ConvertFrom-Json).name -ne 'dihome-clinic'){throw 'Choose the original DiHome folder.'}
  $database=[IO.Path]::GetFullPath($job.database_path)
- if(-not(Test-Path -LiteralPath $database -PathType Leaf)){throw 'Original live database file not found.'}
+ if(-not $fresh -and -not(Test-Path -LiteralPath $database -PathType Leaf)){throw 'Original live database file not found.'}
  if(-not(Test-Path -LiteralPath (Join-Path $root '.env'))){throw 'Original .env file not found.'}
  if($job.enable_camera -eq '1' -and $job.rtsp -notmatch '^rtsps?://'){throw 'Camera RTSP address is required.'}
  Step '1/8: DiHome owner hisobi va zaxira tekshirilmoqda...'
  $session=New-Object Microsoft.PowerShell.Commands.WebRequestSession
+ if(-not $fresh){
  $login=Invoke-RestMethod -Uri ($clinicUrl+'/api/login') -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
  if($login.user.role -ne 'admin' -or $login.user.must_change_password){throw 'An active owner account with a completed password change is required.'}
  $health=Invoke-RestMethod 'http://127.0.0.1:5081/api/health'
  if($health.demo){throw 'Production DiHome must be running before installation.'}
  $headers=@{'x-csrf-token'=$login.csrf}
  Invoke-RestMethod -Uri ($clinicUrl+'/api/backup') -Method Post -ContentType 'application/json' -Body '{}' -WebSession $session -Headers $headers | Out-Null
+ }
  Step '2/8: Windows dasturlari tekshirilmoqda...'
  $nodeCommand=Get-Command node.exe -ErrorAction SilentlyContinue
  if(-not $nodeCommand -or [int]((& $nodeCommand.Source --version).TrimStart('v').Split('.')[0]) -lt 24){
@@ -62,7 +70,7 @@ try{
  $originalEnv=Join-Path $root 'private\installer-env-before.txt';New-Item -ItemType Directory -Path (Split-Path $originalEnv) -Force|Out-Null
  if(-not(Test-Path $originalEnv)){Copy-Item -LiteralPath (Join-Path $root '.env') -Destination $originalEnv}
  SetEnv 'CLINIC_DB_FILE' ($database.Replace('\','/'));SetEnv 'CLINIC_MODE' 'production';if($job.enable_camera -eq '1'){SetEnv 'CLINIC_AGENT_POLL' '1'}
- & (Join-Path $source 'scripts\Update-Clinic.ps1') -ClinicPath $root
+ if(-not $fresh){& (Join-Path $source 'scripts\Update-Clinic.ps1') -ClinicPath $root}
  Step '4/8: Paketlar va avtomatik ishga tushish...'
  Push-Location $root
  try{& npm.cmd ci --omit=dev --no-audit --no-fund;if($LASTEXITCODE -ne 0){throw 'Dependency installation failed.'}}finally{Pop-Location}
@@ -74,6 +82,7 @@ try{
  Start-ScheduledTask -TaskName DiHomeClinic
  for($i=0;$i -lt 30;$i++){try{$ready=Invoke-RestMethod 'http://127.0.0.1:5081/api/health' -TimeoutSec 2;if($ready.ok){break}}catch{};Start-Sleep -Seconds 1}
  if(-not $ready.ok){throw 'DiHome startup failed. See private/logs.'}
+ if($fresh){SetEnv 'CLINIC_OWNER_PASSWORD' ''}
  if($job.enable_camera -ne '1'){Step 'CHEK FORMATI YANGILANDI. DiHome ichidan chekni oching, 58/80 mm va Windows printerini tanlang.';Start-Process 'http://127.0.0.1:5081';exit 0}
  Step '5/8: Agent DVR ornatilmoqda...'
  try{$agentStatus=Agent 'getStatus'}catch{$agentStatus=$null}
