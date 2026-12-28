@@ -37,6 +37,7 @@ try{
  $database=[IO.Path]::GetFullPath($job.database_path)
  if(-not $fresh -and -not(Test-Path -LiteralPath $database -PathType Leaf)){throw 'Original live database file not found.'}
  if(-not(Test-Path -LiteralPath (Join-Path $root '.env'))){throw 'Original .env file not found.'}
+ if($job.clear_patients -eq '1' -and (Select-String -LiteralPath (Join-Path $root '.env') -Pattern '^CLINIC_PATIENT_CLEANUP_DONE=1$' -Quiet)){throw 'Patient cleanup was already applied. Disable the cleanup checkbox to update or configure cameras.'}
  if($job.enable_camera -eq '1' -and $job.rtsp -notmatch '^rtsps?://'){throw 'Camera RTSP address is required.'}
  Step '1/8: DiHome owner hisobi va zaxira tekshirilmoqda...'
  $session=New-Object Microsoft.PowerShell.Commands.WebRequestSession
@@ -77,6 +78,23 @@ try{
  }
  $originalEnv=Join-Path $root 'private\installer-env-before.txt';New-Item -ItemType Directory -Path (Split-Path $originalEnv) -Force|Out-Null
  if(-not(Test-Path $originalEnv)){Copy-Item -LiteralPath (Join-Path $root '.env') -Destination $originalEnv}
+ if($job.clear_patients -eq '1'){
+  if($fresh){throw 'Patient cleanup requires the EXISTING clinic database.'}
+  $reportFile=Join-Path $root 'private\patient-cleanup-report.json'
+  & node.exe (Join-Path $source 'src\patient-cleanup.mjs') --source $database --backup-root (Join-Path $root 'backups\patient-cleanup') --report $reportFile
+  if($LASTEXITCODE -ne 0){throw 'Cleanup verification failed. Original database was not changed.'}
+  $cleanup=Get-Content -LiteralPath $reportFile -Raw|ConvertFrom-Json
+  $retained=($cleanup.retained|ForEach-Object {$_.table+': '+$_.count}) -join [Environment]::NewLine
+  $removed=($cleanup.deleted|ForEach-Object {$_.table_name+': '+$_.n}) -join [Environment]::NewLine
+  Add-Type -AssemblyName System.Windows.Forms
+  $choice=[Windows.Forms.MessageBox]::Show(('SAQLANADI / PRESERVED:'+[Environment]::NewLine+$retained+[Environment]::NewLine+[Environment]::NewLine+'TEST BEMOR VA BOG''LIQ YOZUVLAR TOZALANADI:'+[Environment]::NewLine+$removed+[Environment]::NewLine+[Environment]::NewLine+'Original baza va backup saqlangan. Shu tozalangan nusxaga otilsinmi?'),'DiHome - patient cleanup',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Warning)
+  if($choice -ne [Windows.Forms.DialogResult]::Yes){
+   Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList ('"'+(Join-Path $root 'src\server.mjs')+'"') -WorkingDirectory $root -WindowStyle Hidden|Out-Null
+   throw 'Cleanup cancelled. Original database remains selected.'
+  }
+  $database=$cleanup.file
+  SetEnv 'CLINIC_PATIENT_CLEANUP_DONE' '1'
+ }
  SetEnv 'CLINIC_DB_FILE' ($database.Replace('\','/'));SetEnv 'CLINIC_MODE' 'production';if($job.enable_camera -eq '1'){SetEnv 'CLINIC_AGENT_POLL' '1'}
  if(-not $fresh){& (Join-Path $source 'scripts\Update-Clinic.ps1') -ClinicPath $root}
  Step '4/8: Paketlar va avtomatik ishga tushish...'

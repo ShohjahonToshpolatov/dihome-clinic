@@ -9,6 +9,7 @@ const sample={number:'DH-2026-000001',clinic:{clinic_name:'DiHome Medical Hospit
 test('receipt contains numbered DiHome document, line items, cashier and escaped entered data',()=>{
   assert.equal(typeof docs.receiptMarkup,'function','Printable receipt must exist');
   const html=docs.receiptMarkup(sample,'uz-Latn');assert.match(html,/DH-2026-000001/);assert.match(html,/Kardiolog konsultatsiyasi/);assert.match(html,/Kassir/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>patient/);
+  assert.match(html,/<header class="document-header"><img src="\/logo.svg" alt="DiHome"/);
 });
 test('receipt supports each requested language without changing patient text',()=>{
   assert.equal(typeof docs.receiptMarkup,'function');

@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 class Setup : Form {
  TextBox caddyConfig=new TextBox(),clinicUrl=new TextBox(),folder=new TextBox(),database=new TextBox(),owner=new TextBox(),password=new TextBox(),rtsp=new TextBox(),cameraUser=new TextBox(),cameraPassword=new TextBox(),log=new TextBox();
- Button install=new Button(); CheckBox consent=new CheckBox(),camera=new CheckBox(),freshMode=new CheckBox(); bool running;
+ Button install=new Button(); CheckBox consent=new CheckBox(),camera=new CheckBox(),freshMode=new CheckBox(),clearPatients=new CheckBox(); bool running;
  Setup(){
   Text="DiHome Printer + Camera Setup 0.9";Width=840;Height=760;MinimumSize=new Size(760,700);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10);
   var grid=new TableLayoutPanel{Dock=DockStyle.Top,ColumnCount=3,AutoSize=true,Padding=new Padding(20)};grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,180));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,90));Controls.Add(grid);
@@ -27,6 +27,7 @@ class Setup : Form {
   install.Text="O'rnatish va ulash";install.AutoSize=true;install.Padding=new Padding(15,6,15,6);grid.Controls.Add(install,1,12);install.Click+=Run;
   log.Multiline=true;log.ReadOnly=true;log.ScrollBars=ScrollBars.Vertical;log.Dock=DockStyle.Fill;log.BackColor=Color.White;Controls.Add(log);log.BringToFront();grid.BringToFront();
   freshMode.Text="YANGI ornatish (bosh baza), Xprinter Q80A / 80 mm";freshMode.Checked=false;freshMode.AutoSize=true;freshMode.Dock=DockStyle.Top;Controls.Add(freshMode);freshMode.BringToFront();folder.Text=@"C:\DiHomeClinic";owner.Text="owner";owner.ReadOnly=false;database.Enabled=true;freshMode.CheckedChanged+=delegate{owner.ReadOnly=freshMode.Checked;owner.Text=freshMode.Checked?"admin":"owner";database.Enabled=!freshMode.Checked;};
+  freshMode.Visible=false;freshMode.Checked=false;clearPatients.Text="Test bemorlar va ularning yozuvlarini tozalash (katalog saqlanadi, backup olinadi)";clearPatients.Checked=false;clearPatients.AutoSize=true;clearPatients.Dock=DockStyle.Top;Controls.Add(clearPatients);clearPatients.BringToFront();
   FormClosing+=delegate(object sender,FormClosingEventArgs e){if(running){e.Cancel=true;MessageBox.Show("O'rnatish tugashini kuting.");}};
  }
  void Add(TableLayoutPanel g,string title,TextBox input){int row=g.RowCount++;input.Dock=DockStyle.Fill;input.Margin=new Padding(4,6,4,6);g.Controls.Add(new Label{Text=title,AutoSize=true,Anchor=AnchorStyles.Left},0,row);g.Controls.Add(input,1,row);}
@@ -38,7 +39,7 @@ class Setup : Form {
    var permission=new ProcessStartInfo("icacls.exe","\""+stage+"\" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};using(var acl=Process.Start(permission)){acl.StandardOutput.ReadToEnd();acl.WaitForExit();if(acl.ExitCode!=0)throw new Exception("Folder protection failed");}
    string zip=Path.Combine(stage,"payload.zip");using(var resource=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))using(var output=File.Create(zip)){resource.CopyTo(output);}ZipFile.ExtractToDirectory(zip,Path.Combine(stage,"app"));
    var data=new Dictionary<string,string>{{"enable_camera",camera.Checked?"1":"0"},{"clinic_path",folder.Text},{"database_path",database.Text},{"owner",owner.Text},{"owner_password",password.Text},{"rtsp",rtsp.Text},{"camera_user",cameraUser.Text},{"camera_password",cameraPassword.Text}};
-   data["clinic_url"]=clinicUrl.Text;data["new_install"]=freshMode.Checked?"1":"0";data["caddy_config"]=caddyConfig.Text;data["launcher_exe"]=Application.ExecutablePath;
+   data["clinic_url"]=clinicUrl.Text;data["new_install"]=freshMode.Checked?"1":"0";data["caddy_config"]=caddyConfig.Text;data["launcher_exe"]=Application.ExecutablePath;data["clear_patients"]=clearPatients.Checked?"1":"0";
    string job=Path.Combine(stage,"job.json");File.WriteAllText(job,new JavaScriptSerializer().Serialize(data));password.Clear();cameraPassword.Clear();rtsp.Clear();
    var info=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell\\v1.0\\powershell.exe"),"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(stage,"app","installer","Install-All.ps1")+"\" -JobFile \""+job+"\""){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
    var process=new Process{StartInfo=info,EnableRaisingEvents=true};process.OutputDataReceived+=(s,a)=>Append(a.Data);process.ErrorDataReceived+=(s,a)=>{if(a.Data!=null)Append("Bosqich xatosi. Oynadagi oxirgi yo'riqnomani tekshiring.");};process.Exited+=delegate{int code=process.ExitCode;try{File.Delete(job);}catch{};BeginInvoke((Action)(()=>{running=false;install.Enabled=true;log.AppendText(code==0?"\r\nSozlash bajarildi. Ochilgan Agent oynasida litsenziya/model/joyida sinovni yakunlang.":"\r\nSozlash tugamadi. Yuqoridagi bosqichni tekshirib qayta urinishingiz mumkin." );}));};
