@@ -4,6 +4,10 @@ $ErrorActionPreference='Stop'
 $job=Get-Content -LiteralPath $JobFile -Raw | ConvertFrom-Json
 $root=(Resolve-Path -LiteralPath $job.clinic_path).Path
 $source=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$clinicUrl=if($job.clinic_url){$job.clinic_url.TrimEnd('/')}else{'http://127.0.0.1:5081'}
+$clinicUri=[Uri]$clinicUrl
+$localNames=@('127.0.0.1','localhost',$env:COMPUTERNAME)+@(Get-NetIPAddress -AddressFamily IPv4 | Select-Object -ExpandProperty IPAddress)
+if($clinicUri.Scheme -notin @('http','https') -or $clinicUri.Host -notin $localNames -or $clinicUri.UserInfo -or $clinicUri.Query -or $clinicUri.Fragment -or $clinicUri.AbsolutePath -ne '/'){throw 'Use the existing DiHome URL on THIS server computer.'}
 function Step($message){Write-Output $message}
 function SignedDownload($url,$path,$publisher){
  Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path
@@ -26,15 +30,15 @@ try{
  $database=[IO.Path]::GetFullPath($job.database_path)
  if(-not(Test-Path -LiteralPath $database -PathType Leaf)){throw 'Original live database file not found.'}
  if(-not(Test-Path -LiteralPath (Join-Path $root '.env'))){throw 'Original .env file not found.'}
- if($job.rtsp -notmatch '^rtsps?://'){throw 'Camera RTSP address is required.'}
+ if($job.enable_camera -eq '1' -and $job.rtsp -notmatch '^rtsps?://'){throw 'Camera RTSP address is required.'}
  Step '1/8: DiHome owner hisobi va zaxira tekshirilmoqda...'
  $session=New-Object Microsoft.PowerShell.Commands.WebRequestSession
- $login=Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/login' -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
+ $login=Invoke-RestMethod -Uri ($clinicUrl+'/api/login') -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
  if($login.user.role -ne 'admin' -or $login.user.must_change_password){throw 'An active owner account with a completed password change is required.'}
  $health=Invoke-RestMethod 'http://127.0.0.1:5081/api/health'
  if($health.demo){throw 'Production DiHome must be running before installation.'}
  $headers=@{'x-csrf-token'=$login.csrf}
- Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/backup' -Method Post -ContentType 'application/json' -Body '{}' -WebSession $session -Headers $headers | Out-Null
+ Invoke-RestMethod -Uri ($clinicUrl+'/api/backup') -Method Post -ContentType 'application/json' -Body '{}' -WebSession $session -Headers $headers | Out-Null
  Step '2/8: Windows dasturlari tekshirilmoqda...'
  $nodeCommand=Get-Command node.exe -ErrorAction SilentlyContinue
  if(-not $nodeCommand -or [int]((& $nodeCommand.Source --version).TrimStart('v').Split('.')[0]) -lt 24){
@@ -57,7 +61,7 @@ try{
  }
  $originalEnv=Join-Path $root 'private\installer-env-before.txt';New-Item -ItemType Directory -Path (Split-Path $originalEnv) -Force|Out-Null
  if(-not(Test-Path $originalEnv)){Copy-Item -LiteralPath (Join-Path $root '.env') -Destination $originalEnv}
- SetEnv 'CLINIC_DB_FILE' ($database.Replace('\','/'));SetEnv 'CLINIC_MODE' 'production';SetEnv 'CLINIC_AGENT_POLL' '1'
+ SetEnv 'CLINIC_DB_FILE' ($database.Replace('\','/'));SetEnv 'CLINIC_MODE' 'production';if($job.enable_camera -eq '1'){SetEnv 'CLINIC_AGENT_POLL' '1'}
  & (Join-Path $source 'scripts\Update-Clinic.ps1') -ClinicPath $root
  Step '4/8: Paketlar va avtomatik ishga tushish...'
  Push-Location $root
@@ -70,6 +74,7 @@ try{
  Start-ScheduledTask -TaskName DiHomeClinic
  for($i=0;$i -lt 30;$i++){try{$ready=Invoke-RestMethod 'http://127.0.0.1:5081/api/health' -TimeoutSec 2;if($ready.ok){break}}catch{};Start-Sleep -Seconds 1}
  if(-not $ready.ok){throw 'DiHome startup failed. See private/logs.'}
+ if($job.enable_camera -ne '1'){Step 'CHEK FORMATI YANGILANDI. DiHome ichidan chekni oching, 58/80 mm va Windows printerini tanlang.';Start-Process 'http://127.0.0.1:5081';exit 0}
  Step '5/8: Agent DVR ornatilmoqda...'
  try{$agentStatus=Agent 'getStatus'}catch{$agentStatus=$null}
  if(-not $agentStatus){
@@ -88,8 +93,8 @@ try{
  if($managed.Count -eq 1){$parameters.ot=2;$parameters.oid=$managed[0].id}
  $camera=Agent 'addCamera' $parameters
  Step '7/8: DiHome kamera ulanishi sozlanmoqda...'
- $login=Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/login' -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
- Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/camera/config' -Method Post -ContentType 'application/json' -Body (@{agent_url='http://127.0.0.1:8090';camera_id=[string]$camera.oid;name='Reception';wait_minutes=10}|ConvertTo-Json) -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}|Out-Null
+ $login=Invoke-RestMethod -Uri ($clinicUrl+'/api/login') -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
+ Invoke-RestMethod -Uri ($clinicUrl+'/api/camera/config') -Method Post -ContentType 'application/json' -Body (@{agent_url='http://127.0.0.1:8090';camera_id=[string]$camera.oid;name='Reception';wait_minutes=10}|ConvertTo-Json) -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}|Out-Null
  $pending=$false
  try{Agent 'setAIFind' @{ot=2;oid=$camera.oid;objects='person'}|Out-Null;Agent 'setaimode' @{ot=2;oid=$camera.oid;ai='object';mode='detected'}|Out-Null;Agent 'objectdetecton' @{ot=2;oid=$camera.oid}|Out-Null}catch{$pending=$true}
  Step '8/8: Yakuniy tekshiruv...'

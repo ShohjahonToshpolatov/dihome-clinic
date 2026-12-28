@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+test('thermal receipts offer printer setup instructions and retain selectable roll sizes',async()=>{
+ const page=await import('../public/documents.mjs');const html=page.printPage('<article>DEMO</article>',{paper:'58'});
+ assert.match(html,/id="printer-help"/);assert.match(html,/58 mm/);assert.match(html,/80 mm/);assert.match(html,/100%/);
+});
 const docs=await import('../public/documents.mjs').catch(()=>({}));
 const sample={number:'DH-2026-000001',clinic:{clinic_name:'DiHome Medical Hospital',phone:'+998 50 012 23 39',address:'Toshkent'},patient:{name:'<script>patient</script>',chart_number:'DH-00001'},payment:{amount:250000,kind:'payment',method:'cash',created_at:'2026-12-22T07:00:00Z',cashier_name:'Kassir'},account:{charges:250000,paid:250000,debt:0,credit:0},charges:[{title:'Kardiolog konsultatsiyasi',amount:250000}],reconstructed:false};
 test('receipt contains numbered DiHome document, line items, cashier and escaped entered data',()=>{
