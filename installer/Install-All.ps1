@@ -141,11 +141,16 @@ try{
    Step ('Kassa D24 Agent ID: '+$cashId+'. Jonli video va AI person alertini joyida tekshiring.')
   }
   $login=Invoke-RestMethod -Uri ($clinicUrl+'/api/login') -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
-  $configuration=@{agent_url='http://127.0.0.1:8090';camera_id=[string]$existingAgentCamera.oid;name=$existingAgentCamera.name;wait_minutes=5}
+  $configuration=@{agent_url='http://127.0.0.1:8090';camera_id=[string]$existingAgentCamera.oid;name=$existingAgentCamera.name;wait_minutes=5;min_presence_seconds=60}
   if($cashId){$configuration.cash_camera_id=$cashId}
   Invoke-RestMethod -Uri ($clinicUrl+'/api/camera/config') -Method Post -ContentType 'application/json' -Body ($configuration|ConvertTo-Json) -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}|Out-Null
+  $key=Invoke-RestMethod -Uri ($clinicUrl+'/api/camera/token') -Method Post -ContentType 'application/json' -Body '{}' -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}
+  . (Join-Path $root 'scripts\Install-Local-Camera-Rules.ps1')
+  $ids=@([string]$existingAgentCamera.oid);if($cashId){$ids+=[string]$cashId}
+  Install-LocalCameraRules -CameraIds $ids -Token $key.token
+  $key=$null
   Step 'Mavjud reception kamera DiHome ga ulandi. Agent kamera/RTSP/AI/yozuv/litsenziya sozlamalari ozgarmadi.'
-  Step 'Object Found -> Trigger Alert hodisasini ikkala kamerada joyida sinang. Reception kutish muddati: 5 daqiqa. Pul/karta uzatish tahlili bu versiyada yoq.'
+  Step 'Ikkala kamerada odam hodisasi togridan-togri lokal CRM ga yuboriladi. 5 daqiqalik yozuv tekshiruvi yoqildi. Haqiqiy odam bilan joyida sinang; pul/karta tahlili yoq.'
   Start-Process ($clinicUrl+'/#camera')
  }else{
  Step '5/8: Agent DVR ornatilmoqda...'

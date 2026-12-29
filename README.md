@@ -4,6 +4,8 @@
 
 **0.11.0 — [ikki kamera EXE](downloads/DiHome-2-Cameras-Setup.exe?raw=true) · [yo‘riqnoma](docs/IKKI-KAMERA.md):** mavjud D15 va avtomatik qo‘shiladigan D24. 5 daqiqalik reception tekshiruvi; kassa odam hodisalari alohida. Pul/karta uzatish yoki o‘g‘rilikni aniqlash qo‘shilmagan. Model va lokal person alert qoidasini joyida tekshirish/yakunlash kerak.
 
+**0.12.0 — [avtomatik hodisalar EXE](downloads/DiHome-Auto-Cameras-Setup.exe?raw=true) · [qadamlar](docs/AUTO-012.md):** Agent objectfound/person hodisalarini lokal CRM’ga bevosita yuboradigan qoida avtomatik yaratiladi, 60 soniyalik davomli faollik va 5 daqiqalik yozuv tekshiruvi. Pul/karta aniqlash modeli yo‘q; haqiqiy kameralar bilan sinov zarur.
+
 **Installer 0.9.1:** kamera o‘chiq bo‘lsa RTSP/kamera hisobi/Agent DVR talab qilinmaydi; CRM va chek alohida yangilanadi. Yetishmagan maydon aniq ko‘rsatiladi. Hozirgi server URL’i `https://192.168.1.69`; sodda bir saytli Caddy konfiguratsiyasining eski IP’si zaxira va validatsiya bilan moslanadi, original CA saqlanadi. Yangi yuklangan EXE’ni `/setup` bilan oching.
 
 **0.7.0 — Windows kamera nazorati:** Agent DVR’dan reception hodisalari, owner dashboardi, vaqt bo‘yicha video oynasi, qabul/to‘lov nomzodlari, izohli tekshiruv, CSV va mavjud Telegram botiga xabarlar. Bir reception kamerasi uchun. Kamera ulash va AI sozlash joyida bajariladi; avtomatik o‘g‘rilik xulosasi chiqarilmaydi.

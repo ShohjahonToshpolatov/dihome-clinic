@@ -121,4 +121,17 @@ if($Scenario -eq 'cash-camera'){
  $id=Add-ClinicCashCamera -Username admin -Password 'fixture-only';Assert ($id -eq '8') 'Must use actual returned Agent ID'
  $again=Add-ClinicCashCamera -Username admin -Password 'fixture-only';Assert ($again -eq '8' -and $script:added -eq 1) 'Repeated setup must not duplicate cash camera'
 }
+if($Scenario -eq 'local-rules'){
+ $helper=Join-Path $root 'scripts\Install-Local-Camera-Rules.ps1';Assert (Test-Path $helper) 'Missing automatic local person rules';. $helper
+ $script:saved=@()
+ function Invoke-RestMethod {param($Uri,$Method,$Body,$ContentType,$TimeoutSec,$MaximumRedirection)
+  if($Uri -match 'listrules'){return @{rules=@()}}
+  Assert ($Uri -eq 'http://127.0.0.1:8090/q/createrule') 'Only local rule API allowed';$rule=$Body|ConvertFrom-Json
+  Assert ($rule.then[0].url -eq 'http://127.0.0.1:5081/api/camera/live-events' -and $rule.then[0].images -eq 0 -and $rule.then[0].method -eq 'POST') 'No image or external message task permitted'
+  Assert ($rule.then[0].type -eq 'URL' -and $rule.what.event -eq 'objectfound') 'Rule must forward real AI object event, not motion'
+  if(-not $rule.preview){$script:saved+=$rule};return @{rule=@{ident='fixture'}}
+ }
+ Install-LocalCameraRules -CameraIds @('1','2') -Token ('a'*64)
+ Assert ($script:saved.Count -eq 2) 'Must configure both camera IDs'
+}
 Write-Output ('PASS '+$Scenario)

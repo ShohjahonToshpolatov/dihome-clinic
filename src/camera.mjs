@@ -19,6 +19,7 @@ export class CameraMonitor {
       CREATE INDEX IF NOT EXISTS camera_pending ON camera_events(status,due_at);
       CREATE INDEX IF NOT EXISTS camera_time ON camera_events(occurred_at);`);
     if(!clinic.all('PRAGMA table_info(camera_config)').some(c=>c.name==='cash_camera_id'))clinic.db.exec("ALTER TABLE camera_config ADD COLUMN cash_camera_id TEXT NOT NULL DEFAULT ''");
+    if(!clinic.all('PRAGMA table_info(camera_config)').some(c=>c.name==='min_presence_seconds'))clinic.db.exec('ALTER TABLE camera_config ADD COLUMN min_presence_seconds INTEGER NOT NULL DEFAULT 0');
     if(!clinic.all('PRAGMA table_info(camera_events)').some(c=>c.name==='camera_role'))clinic.db.exec("ALTER TABLE camera_events ADD COLUMN camera_role TEXT NOT NULL DEFAULT 'reception'");
   }
   rawConfig(){return this.c.get('SELECT * FROM camera_config WHERE id=1');}
@@ -29,6 +30,8 @@ export class CameraMonitor {
     const id=text(data.camera_id,20), name=text(data.name,80), wait=Number(data.wait_minutes);
     if(!/^\d+$/.test(id)||!Number.isInteger(wait)||wait<1||wait>120)fail('camera_invalid_value');
     const previous=this.rawConfig();
+    const presence=Number(data.min_presence_seconds??previous.min_presence_seconds);if(!Number.isInteger(presence)||presence<0||presence>300)fail('camera_invalid_value');
+    this.c.run('UPDATE camera_config SET min_presence_seconds=? WHERE id=1',presence);
     const cash=data.cash_camera_id===undefined?previous.cash_camera_id:String(data.cash_camera_id).trim();
     if(cash&&(!/^[1-9][0-9]{0,8}$/.test(cash)||cash===id))fail('camera_invalid_value');
     this.c.run('UPDATE camera_config SET cash_camera_id=? WHERE id=1',cash);
@@ -60,7 +63,7 @@ export class CameraMonitor {
     }
     const stamp=this.c.stamp(), due=new Date(occurred+cfg.wait_minutes*60000).toISOString();
     const id=this.c.tx(()=>{
-      const result=this.c.run('INSERT INTO camera_events(event_id,camera_id,camera_name,type,occurred_at,received_at,due_at,status,is_demo,camera_role) VALUES(?,?,?,?,?,?,?,?,?,?)',eventId,cameraId,cameraName,data.type,new Date(occurred).toISOString(),stamp,due,data.type==='person'&&role==='reception'?'pending':'system',demo?1:0,role);
+      const result=this.c.run('INSERT INTO camera_events(event_id,camera_id,camera_name,type,occurred_at,received_at,due_at,status,is_demo,camera_role) VALUES(?,?,?,?,?,?,?,?,?,?)',eventId,cameraId,cameraName,data.type,new Date(occurred).toISOString(),stamp,due,data.type==='person'?'pending':'system',demo?1:0,role);
       const id=Number(result);
       if(!demo)this.c.run('UPDATE camera_config SET connection=?,last_received_at=? WHERE id=1',data.type==='offline'?'offline':'connected',stamp);
       if(data.type==='offline'&&!demo)this.notify(id,'camera_offline',cfg.name+' — kamera uzildi',stamp);
@@ -77,7 +80,7 @@ export class CameraMonitor {
     const now=this.c.stamp();
     this.c.tx(()=>{
       for(const event of this.c.all("SELECT * FROM camera_events WHERE status='pending' AND due_at<=? LIMIT 100",now)){
-        this.c.run("UPDATE camera_events SET status='needs_review' WHERE id=?",event.id);
+        this.c.run('UPDATE camera_events SET status=? WHERE id=?',this.assessment(event).code==='brief_presence'?'system':'needs_review',event.id);
         if(!event.is_demo&&this.assessment(event).code==='no_registration')this.notify(event.id,'camera_review',event.camera_name+' — yangi bemor/qabul yozuvi topilmadi; tekshirish kerak',now);
       }
     });
@@ -92,15 +95,21 @@ export class CameraMonitor {
   }
   assessment(event){
     if(event.type!=='person')return null;
-    if(event.camera_role==='cash')return {code:'cash_activity',message:'Kassa hududida odam aniqlandi. Pul/karta uzatilgani yoki pul olib ketilgani tasdiqlanmagan.',identity_verified:false,payment_verified:false};
     const from=new Date(Date.parse(event.occurred_at)-120000).toISOString(),to=event.due_at;
+    const minimum=this.rawConfig().min_presence_seconds;
+    if(minimum&&+this.c.now()>=Date.parse(to)){
+      const samples=this.c.all("SELECT occurred_at FROM camera_events WHERE camera_id=? AND type='person' AND is_demo=? AND occurred_at>=? AND occurred_at<=? ORDER BY occurred_at",event.camera_id,event.is_demo,event.occurred_at,to);
+      let start=Date.parse(event.occurred_at),last=start,long=false;
+      for(const sample of samples){const at=Date.parse(sample.occurred_at);if(at-last>90000)break;last=at;if(at-start>=minimum*1000){long=true;break;}}
+      if(!long)return {code:'brief_presence',message:'Davomli odam faolligi tasdiqlanmadi; ogohlantirish chiqarilmadi.',identity_verified:false,payment_verified:false};
+    }
     // Payments are context, not proof that reception registered a patient.
     const registrations=this.c.get(`SELECT
       (SELECT COUNT(*) FROM patients WHERE created_at>=? AND created_at<=?)+
       (SELECT COUNT(*) FROM appointments WHERE created_at>=? AND created_at<=? AND status!='cancelled') n`,from,to,from,to).n;
     const code=+this.c.now()<Date.parse(to)?'waiting':registrations?'registration_nearby':'no_registration';
     const message={waiting:'Yangi bemor yoki qabul yozuvi kutilmoqda.',registration_nearby:'Yaqin vaqtda bemor/qabul yozuvi bor. Aynan shu odamga tegishliligi tasdiqlanmagan.',no_registration:'Belgilangan vaqt ichida yangi bemor yoki qabul yozuvi topilmadi. Tekshirish kerak.'}[code];
-    return {code,message,registrations,window_from:from,window_to:to,identity_verified:false};
+    return {code,message,registrations,window_from:from,window_to:to,identity_verified:false,payment_verified:false};
   }
   summary(){
     this.process();

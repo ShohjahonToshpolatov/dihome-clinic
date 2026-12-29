@@ -158,11 +158,17 @@ export async function createApp({ production = false, file = defaultDatabaseFile
       const protocol=process.env.CLINIC_TRUST_PROXY==='1'&&req.headers['x-forwarded-proto']==='https'?'https':'http';
       const url = new URL(req.url, protocol+'://' + (req.headers.host || 'localhost'));
       const path = url.pathname;
-      if(path==='/api/camera/events'&&req.method==='POST'){
+      if(['/api/camera/events','/api/camera/live-events'].includes(path)&&req.method==='POST'){
         if(req.headers.origin)fail('forbidden',403);
         if(!String(req.headers['content-type']||'').startsWith('application/json'))fail('json_required',415);
         camera.authenticate(req.headers.authorization);
-        const result=camera.ingest(await body(req));return send(result.duplicate?200:201,result);
+        let event=await body(req);
+        if(path==='/api/camera/live-events'){
+          if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))fail('forbidden',403);
+          const prior=clinic.get('SELECT occurred_at FROM camera_events WHERE event_id=?',String(event.event_id||''));
+          event={camera_id:event.camera_id,event_id:event.event_id,type:'person',occurred_at:prior?.occurred_at||clinic.stamp()};
+        }
+        const result=camera.ingest(event);return send(result.duplicate?200:201,result);
       }
       if (req.method === 'GET' && path === '/api/health') return send(200, { ok: true, application: 'DiHome Medical Hospital', demo: !production,personal_accounts:clinic.get("SELECT value FROM settings WHERE key='accounts_personalized'")?.value==='1' });
       if (!path.startsWith('/api/')) {

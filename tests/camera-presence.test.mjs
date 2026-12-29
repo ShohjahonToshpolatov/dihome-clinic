@@ -1,0 +1,8 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {Clinic} from '../src/clinic.mjs';import {CameraMonitor} from '../src/camera.mjs';
+test('short visits do not raise missing-registration warnings when sustained presence is required',()=>{
+ let time=new Date();const c=new Clinic({seed:false,now:()=>time});try{const m=new CameraMonitor(c);m.configure({agent_url:'http://127.0.0.1:8090',camera_id:'1',name:'Reception',wait_minutes:5,min_presence_seconds:60},{id:1,role:'admin',name:'Admin'});m.ingest({camera_id:'1',event_id:'brief',type:'person',occurred_at:time.toISOString()});time=new Date(+time+301000);m.process();assert.equal(c.get('SELECT status FROM camera_events').status,'system');assert.equal(c.get("SELECT COUNT(*) n FROM crm_notifications WHERE kind='camera_review'").n,0);
+ }finally{c.close();}
+});
+test('continued person detections followed by no CRM entry produce a timed review notice',()=>{
+ let time=new Date();const initial=+time,c=new Clinic({seed:false,now:()=>time});try{const m=new CameraMonitor(c);m.configure({agent_url:'http://127.0.0.1:8090',camera_id:'1',name:'Reception',wait_minutes:5,min_presence_seconds:60},{id:1,role:'admin',name:'Admin'});for(const sec of [0,30,60]){time=new Date(initial+sec*1000);m.ingest({camera_id:'1',event_id:'long-'+sec,type:'person',occurred_at:time.toISOString()});}time=new Date(initial+301000);m.process();assert.equal(c.get("SELECT status FROM camera_events WHERE event_id='long-0'").status,'needs_review');assert.equal(c.get("SELECT COUNT(*) n FROM crm_notifications WHERE kind='camera_review'").n,1);}finally{c.close();}
+});
