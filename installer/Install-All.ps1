@@ -129,10 +129,23 @@ try{
  & (Join-Path $root 'scripts\Save-Launcher.ps1') -ClinicPath $root -ClinicUrl $clinicUrl -Caddy:$caddyEnabled -LauncherExe $job.launcher_exe
  if($cameraEnabled){
  if($useExistingCamera){
+  $cashId=''
+  if($job.add_cash_camera -eq '1'){
+   . (Join-Path $root 'scripts\Add-Cash-Camera.ps1')
+   $cashId=Add-ClinicCashCamera -Username $job.camera_user -Password $job.camera_password
+   try{
+    Agent 'setAIFind' @{ot=2;oid=$cashId;objects='person'}|Out-Null
+    Agent 'setaimode' @{ot=2;oid=$cashId;ai='object';mode='interval'}|Out-Null
+    Agent 'objectdetecton' @{ot=2;oid=$cashId}|Out-Null
+   }catch{Step 'D24 video qurilmasi qoshildi. Internal AI/model/litsenziyani Agent oynasida yakunlash kerak.'}
+   Step ('Kassa D24 Agent ID: '+$cashId+'. Jonli video va AI person alertini joyida tekshiring.')
+  }
   $login=Invoke-RestMethod -Uri ($clinicUrl+'/api/login') -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
-  Invoke-RestMethod -Uri ($clinicUrl+'/api/camera/config') -Method Post -ContentType 'application/json' -Body (@{agent_url='http://127.0.0.1:8090';camera_id=[string]$existingAgentCamera.oid;name=$existingAgentCamera.name;wait_minutes=10}|ConvertTo-Json) -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}|Out-Null
+  $configuration=@{agent_url='http://127.0.0.1:8090';camera_id=[string]$existingAgentCamera.oid;name=$existingAgentCamera.name;wait_minutes=5}
+  if($cashId){$configuration.cash_camera_id=$cashId}
+  Invoke-RestMethod -Uri ($clinicUrl+'/api/camera/config') -Method Post -ContentType 'application/json' -Body ($configuration|ConvertTo-Json) -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}|Out-Null
   Step 'Mavjud reception kamera DiHome ga ulandi. Agent kamera/RTSP/AI/yozuv/litsenziya sozlamalari ozgarmadi.'
-  Step 'Object Found -> Trigger Alert hodisasi va shu vaqtda CRM yozuvi yoqligini joyida sinang. Kutish muddati: 10 daqiqa.'
+  Step 'Object Found -> Trigger Alert hodisasini ikkala kamerada joyida sinang. Reception kutish muddati: 5 daqiqa. Pul/karta uzatish tahlili bu versiyada yoq.'
   Start-Process ($clinicUrl+'/#camera')
  }else{
  Step '5/8: Agent DVR ornatilmoqda...'

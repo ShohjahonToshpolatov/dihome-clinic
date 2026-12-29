@@ -25,6 +25,7 @@ export function createCameraUI({api,esc,toast}){
       <details><summary>Ulash va sozlash</summary><form id="camera-config" class="camera-form">
       <label>Agent DVR manzili<input name="agent_url" type="url" required value="${esc(cfg.agent_url)}"></label>
       <label>Kamera ID<input name="camera_id" required pattern="[0-9]+" value="${esc(cfg.camera_id)}"></label>
+      <label>Kassa Agent ID (ixtiyoriy)<input name="cash_camera_id" pattern="[0-9]*" value="${esc(cfg.cash_camera_id||'')}"></label>
       <label>Kamera nomi<input name="name" required maxlength="80" value="${esc(cfg.name)}"></label>
       <label>Tekshirishgacha kutish (daqiqa)<input name="wait_minutes" type="number" min="1" max="120" required value="${cfg.wait_minutes}"></label>
       <button class="btn primary" type="submit">Saqlash</button></form>
@@ -74,7 +75,7 @@ export function createCameraUI({api,esc,toast}){
   function render(data,panel){
     const c=data.camera;
     panel.querySelector('#camera-summary').innerHTML=`<div class="camera-stats"><strong>${data.counts.needs_review} tekshirish kerak</strong><span>${data.counts.pending} kutilmoqda</span><span>Oxirgi signal: ${c.last_received_at?moment(c.last_received_at):'hali yo‘q'}</span><span>${esc(c.connection==='offline'?'Uzilish bildirildi':c.connection==='connected'?'Oxirgi signal olindi (doimiy health-check emas)':'Ulanish tekshirilmagan')}</span></div>`;
-      panel.querySelector('#camera-events').innerHTML=data.events.length?data.events.map(e=>`<article class="camera-event"><div class="panel-heading"><h3>${e.is_demo?'SINOV · ':''}${esc(e.camera_name)} · ${esc(({person:'Reception hodisasi',offline:'Kamera uzildi',online:'Kamera qayta ulandi'})[e.type])}</h3><span class="pill ${e.status==='needs_review'?'amber':'blue'}">${statuses[e.status]}</span></div>
+      panel.querySelector('#camera-events').innerHTML=data.events.length?data.events.map(e=>`<article class="camera-event"><div class="panel-heading"><h3>${e.is_demo?'SINOV · ':''}${esc(e.camera_name)} · ${esc(e.type==='person'&&e.camera_role==='cash'?'Kassa hududidagi odam hodisasi':({person:'Reception hodisasi',offline:'Kamera uzildi',online:'Kamera qayta ulandi'})[e.type])}</h3><span class="pill ${e.status==='needs_review'?'amber':'blue'}">${statuses[e.status]}</span></div>
       <strong>${moment(e.occurred_at)}</strong><small class="cell-small">Qabul qilindi: ${moment(e.received_at)} · #${e.id}</small>
       ${e.type==='person'?`<p>${esc(registrationMessage(e))} ${e.status==='pending'?'Kutish muddati: '+moment(e.due_at):''}</p><small>Shu vaqtdan 2 daqiqa oldin boshlab kutish muddati tugaguncha kiritilgan yozuvlar solishtiriladi. To‘lovning o‘zi ro‘yxatga olish hisoblanmaydi.</small>
       ${e.candidates.length?`<details><summary>Yaqin vaqtdagi yozuvlar (${e.candidates.length}, ko‘pi bilan 20)</summary><ul>${e.candidates.map(r=>`<li>${({payment:'To‘lov',appointment:'Qabul',patient:'Yangi bemor'})[r.kind]} #${r.id} · bemor #${r.patient_id} · ${moment(r.created_at)}${r.amount?' · '+r.amount+' UZS':''}</li>`).join('')}</ul></details>`:''}`:''}

@@ -2,6 +2,8 @@
 
 **0.10.0 — [Reception yozuvi nazorati](docs/RECEPTION-YOZUV-NAZORATI.md):** odam hodisasidan keyin yangi bemor/qabul yozuvi topilmasa, admin dashboardida vaqti bilan tekshirish signali chiqadi. To‘lovning o‘zi ro‘yxatga olish hisoblanmaydi; yaqin yozuv shaxsni avtomatik tasdiqlamaydi. Ruscha `человек` alertlari ham import qilinadi. Installer mavjud Agent kamera ID’sini RTSP/AI/yozuv sozlamalariga tegmasdan ulaydi. Jonli video emas, haqiqiy person alerti joyida sinalishi kerak.
 
+**0.11.0 — [ikki kamera EXE](downloads/DiHome-2-Cameras-Setup.exe?raw=true) · [yo‘riqnoma](docs/IKKI-KAMERA.md):** mavjud D15 va avtomatik qo‘shiladigan D24. 5 daqiqalik reception tekshiruvi; kassa odam hodisalari alohida. Pul/karta uzatish yoki o‘g‘rilikni aniqlash qo‘shilmagan. Model va lokal person alert qoidasini joyida tekshirish/yakunlash kerak.
+
 **Installer 0.9.1:** kamera o‘chiq bo‘lsa RTSP/kamera hisobi/Agent DVR talab qilinmaydi; CRM va chek alohida yangilanadi. Yetishmagan maydon aniq ko‘rsatiladi. Hozirgi server URL’i `https://192.168.1.69`; sodda bir saytli Caddy konfiguratsiyasining eski IP’si zaxira va validatsiya bilan moslanadi, original CA saqlanadi. Yangi yuklangan EXE’ni `/setup` bilan oching.
 
 **0.7.0 — Windows kamera nazorati:** Agent DVR’dan reception hodisalari, owner dashboardi, vaqt bo‘yicha video oynasi, qabul/to‘lov nomzodlari, izohli tekshiruv, CSV va mavjud Telegram botiga xabarlar. Bir reception kamerasi uchun. Kamera ulash va AI sozlash joyida bajariladi; avtomatik o‘g‘rilik xulosasi chiqarilmaydi.

@@ -109,4 +109,16 @@ if($Scenario -eq 'existing-camera'){
  Assert ($script:requests.Count -eq 1 -and $script:requests[0] -eq 'http://127.0.0.1:8090/command/getObjects') 'Attachment must only read Agent configuration'
  $failed=$false;try{Get-ExistingAgentCamera -CameraId '99'|Out-Null}catch{$failed=$true};Assert $failed 'Missing camera must be refused without adding another'
 }
+if($Scenario -eq 'cash-camera'){
+ $helper=Join-Path $root 'scripts\Add-Cash-Camera.ps1';Assert (Test-Path $helper) 'Missing automatic D24 setup';. $helper
+ $script:added=0;$script:objects=@()
+ function Invoke-RestMethod {param($Uri,$TimeoutSec,$MaximumRedirection)
+  if($Uri -eq 'http://127.0.0.1:8090/command/getObjects'){return @{objectList=$script:objects}}
+  Assert ($Uri -match '/command/addCamera\?') 'Only camera creation is permitted'
+  Assert ($Uri -match '2402' -and $Uri -match 'record=0') 'D24 substream must not enable recording'
+  $script:added++;$script:objects=@(@{id=8;typeID=2;notes='DiHome managed cash D24'});return @{oid=8}
+ }
+ $id=Add-ClinicCashCamera -Username admin -Password 'fixture-only';Assert ($id -eq '8') 'Must use actual returned Agent ID'
+ $again=Add-ClinicCashCamera -Username admin -Password 'fixture-only';Assert ($again -eq '8' -and $script:added -eq 1) 'Repeated setup must not duplicate cash camera'
+}
 Write-Output ('PASS '+$Scenario)
