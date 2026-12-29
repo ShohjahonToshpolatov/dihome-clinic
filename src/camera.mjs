@@ -69,6 +69,7 @@ export class CameraMonitor {
       if(data.type==='offline'&&!demo)this.notify(id,'camera_offline',cfg.name+' — kamera uzildi',stamp);
       return id;
     });
+    this.onEvent?.(this.c.get('SELECT * FROM camera_events WHERE id=?',id));
     this.process();return {id,duplicate:false};
   }
   notify(id,kind,title,stamp){

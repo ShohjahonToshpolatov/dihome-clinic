@@ -1,4 +1,13 @@
 export const crmTranslations = {
+  'notice.cash_ai_review':['AI kassa hodisasini tekshiring','Проверьте событие ИИ кассы','Review AI cash event'],
+  'audit.cash_ai.configure':['Pul/karta AI sozlandi','Настроен ИИ кассы','Configured cash AI'],
+  'audit.cash_ai.review':['Pul/karta AI hodisasi tekshirildi','Проверено событие ИИ кассы','Reviewed cash AI event'],
+  'audit.cash_ai.credentials':['AI kirish kalitlari yangilandi','Обновлены ключи ИИ','Updated AI credentials'],
+  'err.cash_ai_region_required':['Avval kamera hududini belgilang va saqlang.','Сначала выберите область камеры.','Select and save a camera region first.'],
+  'err.cash_ai_invalid_region':['Kamera ID yoki belgilangan hudud noto‘g‘ri.','Неверная камера или область.','Invalid camera or region.'],
+  'err.cash_ai_consent_required':['Tashqi AI uchun alohida rozilik kerak.','Нужно согласие на внешний ИИ.','External AI consent is required.'],
+  'err.cash_ai_invalid_config':['AI model va sozlamalarini tekshiring.','Проверьте модель и настройки ИИ.','Check the AI model and settings.'],
+  'err.cash_ai_local_only':['Mahalliy AI manzili shu kompyuterga tegishli bo‘lishi kerak.','Локальный ИИ должен быть на этом компьютере.','Local AI must run on this computer.'],
   'nav.camera':['Kamera nazorati','Контроль камер','Camera monitoring'],
   'desc.camera':['Reception hodisalari va kassa yozuvlarini tekshirish','Проверка событий приёмной и кассы','Review reception events and transaction records'],
   'notice.camera_review':['Reception hodisasini tekshiring','Проверьте событие приёмной','Review reception event'],

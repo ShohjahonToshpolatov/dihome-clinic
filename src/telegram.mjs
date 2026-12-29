@@ -281,6 +281,13 @@ export class TelegramBridge {
       );
     for (const row of rows) {
       try {
+        if(row.kind==='cash_ai_review'){
+          const details=JSON.parse(row.details);
+          if(!details.telegram_enabled){this.c.run('UPDATE crm_notifications SET telegram_sent_at=? WHERE id=?',this.c.stamp(),row.id);continue;}
+          const time=new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Tashkent',dateStyle:'short',timeStyle:'medium'}).format(new Date(details.occurred_at));
+          for(const owner of owners)await this.call('sendMessage',{chat_id:owner.chat_id,text:'DIHOME — AI KASSA NAZORATI\nKamera ID: '+details.camera_id+'\nVaqt: '+time+' (Toshkent)\nUstuvorlik: '+details.priority+'\nCRM: '+(details.correlation==='nearby_record'?'Yaqin vaqtda yozuv bor; aynan shu hodisaga tegishliligi tasdiqlanmagan.':'Yaqin vaqtda mos turdagi to‘lov yozuvi topilmadi.')+'\nOwner tekshiruvi talab qilinadi. CRMdagi Kamera nazorati bo‘limini oching.'});
+          this.c.run('UPDATE crm_notifications SET telegram_sent_at=?,telegram_attempts=telegram_attempts+1 WHERE id=?',this.c.stamp(),row.id);continue;
+        }
         const cameraNotice=['camera_review','camera_offline'].includes(row.kind);
         const cameraTime=cameraNotice?JSON.parse(row.details).occurred_at:null;
         const cameraText=cameraTime&&Number.isFinite(Date.parse(cameraTime))?' · '+new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Tashkent',dateStyle:'short',timeStyle:'medium'}).format(new Date(cameraTime))+' (Toshkent)':'';

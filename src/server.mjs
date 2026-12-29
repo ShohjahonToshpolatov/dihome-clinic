@@ -15,6 +15,8 @@ import { exportCrmXlsx } from './crm-export.mjs';
 import { languages } from '../public/i18n.mjs';
 import { CameraMonitor } from './camera.mjs';
 import { AgentPoller } from './agent-poller.mjs';
+import {CashMonitor} from './cash-ai.mjs';
+import {CashVision} from './cash-vision.mjs';
 
 const scrypt = promisify(scryptCallback);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,6 +28,7 @@ const publicFiles = new Set(['/', '/telegram-login', '/index.html', '/app.mjs', 
 
 publicFiles.add('/camera-ui.mjs');
 publicFiles.add('/camera.css');
+publicFiles.add('/cash-ui.mjs');
 async function hashPassword(password) {
   if (typeof password !== 'string' || password.length < 8 || password.length > 128) fail('password_length');
   const salt = randomBytes(16).toString('hex');
@@ -70,6 +73,9 @@ export async function createApp({ production = false, file = defaultDatabaseFile
   const clinic = new Clinic({ file, seed, now, production });
   const camera = new CameraMonitor(clinic);
   const agentPoller = new AgentPoller(camera);
+  const cashAI=new CashMonitor(clinic,camera);
+  const cashVision=new CashVision(cashAI,{secretPath:file===':memory:'?null:join(dirname(resolve(file)),'private','cash-ai-secrets.json')});
+  camera.onEvent=event=>cashAI.enqueue(event);
   const live = clinic.get("SELECT value FROM settings WHERE key='production_initialized'")?.value === '1';
   if (production && !live) {
     if (!newDatabase) { clinic.close(); throw new Error('Existing database is not initialized for production. Keep it intact and use a new live database.'); }
@@ -212,6 +218,11 @@ export async function createApp({ production = false, file = defaultDatabaseFile
       if (req.method === 'POST' && req.headers['x-csrf-token'] !== session.csrf) fail('forbidden', 403);
       if(user.must_change_password&&!['/api/session','/api/password','/api/logout'].includes(path))fail('password_change_required',403);
       if (req.method === 'GET') {
+        if(path==='/api/cash-ai')return send(200,{...cashAI.state(user),credentials:cashVision.credentials()});
+        if(path==='/api/cash-ai/snapshot'){
+          permit(user,['admin']);const bytes=await cashVision.snapshot(String(url.searchParams.get('camera_id')||''));
+          res.writeHead(200,{'Content-Type':'image/jpeg'});res.end(bytes);return;
+        }
         if(path==='/api/camera')return send(200,{...camera.list(user,Object.fromEntries(url.searchParams)),polling:{enabled:agentPoller.enabled,error:agentPoller.lastError||''}});
         if(path==='/api/camera/export'){
           const data=camera.list(user,Object.fromEntries(url.searchParams));
@@ -265,6 +276,10 @@ export async function createApp({ production = false, file = defaultDatabaseFile
         fail('not_found', 404);
       }
       const data = await body(req);
+      if(path==='/api/cash-ai/config')return send(200,cashAI.configure(data,user));
+      if(path==='/api/cash-ai/secrets')return send(200,cashVision.saveSecrets(data,user));
+      if(path==='/api/cash-ai/probe')return send(200,await cashVision.probe(user));
+      if(path==='/api/cash-ai/review')return send(200,cashAI.review(data,user));
       if(path==='/api/camera/config')return send(200,camera.configure(data,user));
       if(path==='/api/camera/token')return send(200,camera.rotateToken(user));
       if(path==='/api/camera/review')return send(200,camera.review(data,user));
@@ -403,11 +418,12 @@ export async function createApp({ production = false, file = defaultDatabaseFile
     }
   });
   server.requestTimeout = 30000;
-  const cameraTimer=setInterval(()=>{try{camera.process();}catch(error){console.error('Camera review processing failed:',error.message);}},30000);
+  const cameraTimer=setInterval(()=>{try{camera.process();cashAI.process();}catch(error){console.error('Camera review processing failed:',error.message);}},30000);
+  const cashTimer=setInterval(()=>{void cashVision.tick().catch(()=>{cashAI.health={...cashAI.health,state:'error',error:'worker_failed'};});},2000);cashTimer.unref();
   cameraTimer.unref();
   server.on('listening',()=>agentPoller.start());
-  server.on('close',()=>{clearInterval(cameraTimer);agentPoller.stop();telegram.stop();});
-  return { server, clinic,telegram,help,camera };
+  server.on('close',()=>{clearInterval(cameraTimer);clearInterval(cashTimer);cashVision.stop();agentPoller.stop();telegram.stop();});
+  return { server, clinic,telegram,help,camera,cashAI,cashVision };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

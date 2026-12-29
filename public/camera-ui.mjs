@@ -1,3 +1,4 @@
+import {createCashUI} from './cash-ui.mjs';
 const statuses={pending:'Kutilmoqda',needs_review:'Tekshirish kerak',confirmed:'Tekshirildi',dismissed:'Izohlandi',system:'Tizim hodisasi'};
 const moment=value=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Tashkent',dateStyle:'short',timeStyle:'medium'}).format(new Date(value));
 export const registrationMessage=event=>event.assessment?.message||'Hodisa yozuvlari tekshirilmoqda.';
@@ -6,6 +7,7 @@ export function cameraDashboardMarkup(summary,esc){
   return `<section class="panel"><div class="panel-heading"><h2>Reception nazorati</h2><a href="#camera" class="count-badge">${summary.no_registration} tekshirish kerak</a></div><p class="info-note">${summary.pending} hodisa uchun yangi bemor/qabul yozuvi kutilmoqda. Odam shaxsi avtomatik tasdiqlanmaydi.</p>${summary.recent.map(e=>`<p><strong>${moment(e.occurred_at)}</strong> · ${esc(e.camera_name)} — ${esc(e.message)} <a href="#camera">Hodisa #${e.id}</a></p>`).join('')}${summary.no_registration?'':'<p class="muted small">Hozircha yozuvsiz reception hodisasi aniqlanmagan. Bu kamera ulanganini tasdiqlamaydi; ulanishni Kamera nazoratida tekshiring.</p>'}</section>`;
 }
 export function createCameraUI({api,esc,toast}){
+  const cash=createCashUI({api,esc,toast});
   let timer, generation=0, filters='';
   const timeline=(base,event)=>{
     const url=new URL(base);url.searchParams.set('start','Timeline');
@@ -34,6 +36,8 @@ export function createCameraUI({api,esc,toast}){
       <div id="camera-secret" hidden></div></details><section id="camera-editor" hidden></section>
       <form id="camera-filter" class="camera-form"><label>Boshlanish sanasi<input name="from" type="date"></label><label>Tugash sanasi<input name="to" type="date"></label><label>Holat<select name="status"><option value="">Barchasi</option>${Object.entries(statuses).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><button class="btn secondary">Filtrlash</button><a class="btn secondary" id="camera-export" href="/api/camera/export">CSV yuklash</a></form>
       <p class="info-note">Oxirgi 500 hodisa ko‘rsatiladi. Eski davr uchun sana filtrini qo‘llang. Har 15 soniyada yangilanadi.</p><div id="camera-events"></div>`;
+      const cashPanel=document.createElement('section');cashPanel.id='cash-ai-panel';cashPanel.className='panel';panel.prepend(cashPanel);
+      await cash.mount(panel);
       filters='';render(data,panel);
       panel.querySelector('#camera-config').onsubmit=async event=>{
         event.preventDefault();try{await api('camera/config',Object.fromEntries(new FormData(event.target)));toast('Saqlandi');}catch(error){toast(error.message,true);}
@@ -68,7 +72,7 @@ export function createCameraUI({api,esc,toast}){
           await api('camera/review',{id,status,note});await update();toast('Tekshiruv saqlandi');
         });
       };
-      async function update(){try{const d=await api('camera?'+filters);if(current===generation&&panel.isConnected)render(d,panel);}catch(error){if(current===generation)toast(error.message,true);}}
+      async function update(){try{const d=await api('camera?'+filters);if(current===generation&&panel.isConnected){render(d,panel);await cash.refresh();}}catch(error){if(current===generation)toast(error.message,true);}}
       timer=setInterval(update,15000);
     }catch(error){if(panel.isConnected)panel.textContent=error.message;}
   }

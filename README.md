@@ -1,4 +1,10 @@
-**Eng yangi Windows EXE:** [DiHome-Clinic-Setup.exe](downloads/DiHome-Clinic-Setup.exe?raw=true) · **[Klinikada o‘rnatish yo‘riqnomasi](docs/YAKUNIY-KLINIKA.md)**. Mavjud bazadagi shifokor/xizmat/narxlar saqlanadi. Alohida belgi va tasdiq bilan test bemorlar zaxiralangan yangi nusxadan tozalanadi; asl baza qoladi. 80 mm logotipli chek, Node/Caddy startup va ixtiyoriy kamera ulanishi mavjud. Kamera litsenziya/modeli va haqiqiy qurilma sinovi joyida yakunlanadi. Keyingi oddiy ochish faqat ishga tushiradi; sozlash uchun `/setup`.
+# DiHome 0.13.0 — AI Kassa nazorati
+
+[Windows EXE’ni yuklash](downloads/DiHome-AI-Cash-Monitor-Setup.exe) · [O‘rnatish va aniq imkoniyatlar](docs/AI-CASH-013.md)
+
+Mahalliy ko‘p kadrli pul/karta tahlili, CRM to‘lovlarini solishtirish va owner tekshiruv paneli. Birinchi o‘rnatishda model yuklanadi, kamera hududi owner tomonidan belgilanadi. Haqiqiy kamera aniqligi joyida sinovdan o‘tkazilishi kerak.
+
+**Oldingi Windows EXE:** [DiHome-Clinic-Setup.exe](downloads/DiHome-Clinic-Setup.exe?raw=true) · **[Klinikada o‘rnatish yo‘riqnomasi](docs/YAKUNIY-KLINIKA.md)**. Mavjud bazadagi shifokor/xizmat/narxlar saqlanadi. Alohida belgi va tasdiq bilan test bemorlar zaxiralangan yangi nusxadan tozalanadi; asl baza qoladi. 80 mm logotipli chek, Node/Caddy startup va ixtiyoriy kamera ulanishi mavjud. Kamera litsenziya/modeli va haqiqiy qurilma sinovi joyida yakunlanadi. Keyingi oddiy ochish faqat ishga tushiradi; sozlash uchun `/setup`.
 
 **0.10.0 — [Reception yozuvi nazorati](docs/RECEPTION-YOZUV-NAZORATI.md):** odam hodisasidan keyin yangi bemor/qabul yozuvi topilmasa, admin dashboardida vaqti bilan tekshirish signali chiqadi. To‘lovning o‘zi ro‘yxatga olish hisoblanmaydi; yaqin yozuv shaxsni avtomatik tasdiqlamaydi. Ruscha `человек` alertlari ham import qilinadi. Installer mavjud Agent kamera ID’sini RTSP/AI/yozuv sozlamalariga tegmasdan ulaydi. Jonli video emas, haqiqiy person alerti joyida sinalishi kerak.
 

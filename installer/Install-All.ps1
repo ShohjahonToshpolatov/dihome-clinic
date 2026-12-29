@@ -126,7 +126,6 @@ try{
  $finalHealth=$null
  for($i=0;$i -lt 15;$i++){try{$finalHealth=Invoke-RestMethod -Uri ($clinicUrl+'/api/health') -TimeoutSec 3;if($finalHealth.ok -and $finalHealth.application -eq 'DiHome Medical Hospital'){break}}catch{};Start-Sleep -Seconds 1}
  if(-not $finalHealth.ok -or $finalHealth.application -ne 'DiHome Medical Hospital'){throw 'Clinic HTTPS health failed. Check the current IP, original Caddy CA trust and Caddy task log.'}
- & (Join-Path $root 'scripts\Save-Launcher.ps1') -ClinicPath $root -ClinicUrl $clinicUrl -Caddy:$caddyEnabled -LauncherExe $job.launcher_exe
  if($cameraEnabled){
  if($useExistingCamera){
   $cashId=''
@@ -142,6 +141,9 @@ try{
   }
   $login=Invoke-RestMethod -Uri ($clinicUrl+'/api/login') -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
   $configuration=@{agent_url='http://127.0.0.1:8090';camera_id=[string]$existingAgentCamera.oid;name=$existingAgentCamera.name;wait_minutes=5;min_presence_seconds=60}
+  $previousCamera=Invoke-RestMethod -Uri ($clinicUrl+'/api/camera') -WebSession $session
+  if(-not $cashId){$cashId=[string]$previousCamera.camera.cash_camera_id}
+  if(-not $cashId){$allCameras=Agent 'getObjects';$knownCash=@($allCameras.objectList|Where-Object {$_.notes -eq 'DiHome managed cash D24' -or $_.name -eq 'DiHome Kassa D24'});if($knownCash.Count -eq 1){$cashId=[string]$knownCash[0].id}}
   if($cashId){$configuration.cash_camera_id=$cashId}
   Invoke-RestMethod -Uri ($clinicUrl+'/api/camera/config') -Method Post -ContentType 'application/json' -Body ($configuration|ConvertTo-Json) -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}|Out-Null
   $key=Invoke-RestMethod -Uri ($clinicUrl+'/api/camera/token') -Method Post -ContentType 'application/json' -Body '{}' -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}
@@ -150,7 +152,7 @@ try{
   Install-LocalCameraRules -CameraIds $ids -Token $key.token
   $key=$null
   Step 'Mavjud reception kamera DiHome ga ulandi. Agent kamera/RTSP/AI/yozuv/litsenziya sozlamalari ozgarmadi.'
-  Step 'Ikkala kamerada odam hodisasi togridan-togri lokal CRM ga yuboriladi. 5 daqiqalik yozuv tekshiruvi yoqildi. Haqiqiy odam bilan joyida sinang; pul/karta tahlili yoq.'
+  Step 'Odam hodisalari lokal CRM ga yuboriladi. Pul/karta AI uchun CRMda hudud va modelni sozlang.'
   Start-Process ($clinicUrl+'/#camera')
  }else{
  Step '5/8: Agent DVR ornatilmoqda...'
@@ -188,6 +190,20 @@ try{
   Step 'CRM VA 80 MM CHEK YANGILANDI. Kamera/Agent DVR ornatilmadi; keyingi ochish faqat DiHome ni ishga tushiradi.'
   Start-Process $clinicUrl
  }
+ $privateAI=Join-Path ([IO.Path]::GetDirectoryName($database)) 'private'
+ New-Item -ItemType Directory -Path $privateAI -Force|Out-Null
+ & icacls.exe $privateAI '/inheritance:r' '/grant:r' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'|Out-Null
+ if($LASTEXITCODE -ne 0){throw 'AI credentials directory protection failed.'}
+ if($job.install_local_ai -eq '1'){
+  try{& (Join-Path $root 'scripts\Install-Cash-AI.ps1')}catch{Step ('AI MODEL SOZLASH TUGAMADI: '+$_.Exception.Message);Step 'CRM yangilandi. AI ishga tushgan deb hisoblamang. CRMdagi AI panelida sozlashni yakunlang.'}
+ }
+ $verifySession=New-Object Microsoft.PowerShell.Commands.WebRequestSession
+ $verifyLogin=Invoke-RestMethod -Uri ($clinicUrl+'/api/login') -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $verifySession
+ $aiState=Invoke-RestMethod -Uri ($clinicUrl+'/api/cash-ai') -WebSession $verifySession
+ if(-not $aiState.config){throw 'AI Kassa panel verification failed.'}
+ & (Join-Path $root 'scripts\Save-Launcher.ps1') -ClinicPath $root -ClinicUrl $clinicUrl -Caddy:$caddyEnabled -LauncherExe $job.launcher_exe
+ Step 'CRM 0.13.0 paneli tekshirildi. AI Kassa nazorati > har bir kamera hududini saqlang > tahlilni yoqing > nazoratli video sinovini bajaring.'
+ Start-Process ($clinicUrl+'/#camera')
 }catch{
  Step 'ORNATISH TOXTADI. Avval bajarilgan amallar saqlangan. Zaxiralar klinika backups papkasida.'
  $safeMessage=$_.Exception.Message.Split([Environment]::NewLine)[0]

@@ -32,6 +32,12 @@ test('camera Telegram alerts include event time and open the camera dashboard',a
   await b.deliverNotifications();const message=calls.find(c=>c.method==='sendMessage').payload;
   assert.match(message.text,/12:00:00/);assert.equal(message.reply_markup.inline_keyboard[0][0].url,'https://clinic.example/#camera');
 });
+test('cash AI Telegram is opt-in and excludes image and patient details',async t=>{
+ const {c,b,calls}=setup(t);b.bind(b.createLinkCode(owner).code,'1001','1001');
+ const details={occurred_at:c.stamp(),camera_id:'2',priority:'high',correlation:'no_cash_record',telegram_enabled:false};
+ c.run('INSERT INTO crm_notifications(kind,title,details,created_at) VALUES(?,?,?,?)','cash_ai_review','Test',JSON.stringify(details),c.stamp());await b.deliverNotifications();assert.equal(calls.filter(x=>x.method==='sendMessage').length,0);
+ details.telegram_enabled=true;c.run('INSERT INTO crm_notifications(kind,title,details,created_at) VALUES(?,?,?,?)','cash_ai_review','Test',JSON.stringify(details),c.stamp());await b.deliverNotifications();const messages=calls.filter(x=>x.method==='sendMessage');assert.equal(messages.length,1);assert.match(messages[0].payload.text,/Owner tekshiruvi/);assert.equal(messages[0].payload.photo,undefined);
+});
 test("unconfigured Telegram does not make network calls and reports setup status", (t) => {
   const { c, calls } = setup(t);
   const b = new module.TelegramBridge(c, {

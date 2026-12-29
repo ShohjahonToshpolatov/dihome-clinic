@@ -13,6 +13,8 @@ if($Scenario -eq 'form'){
  New-Item -ItemType Directory -Path $tmp|Out-Null
  try{
   Assert ($null -ne $type.GetMethod('ValidateInputs',$flags)) 'Missing field-specific installer validation'
+  Assert ((Field 'camera').Checked -and (Field 'existingCamera').Checked) 'AI upgrade must default to the existing cameras'
+  Assert ((Field 'localAI').Checked) 'AI upgrade must offer local model installation by default'
   (Field 'folder').Text=$tmp;(Field 'database').Text=Join-Path $tmp 'live.sqlite';[IO.File]::WriteAllText((Field 'database').Text,'test fixture')
   (Field 'owner').Text='owner';(Field 'password').Text='TestOnly1234!';(Field 'consent').Checked=$true
   (Field 'clinicUrl').Text='http://127.0.0.1:5081';(Field 'camera').Checked=$false
@@ -27,7 +29,7 @@ if($Scenario -eq 'form'){
   Assert ($job['clear_patients'] -eq '0') 'Patient cleanup must default to off'
   (Field 'password').Text='';$message=Validate
   Assert ($message -match 'Owner' -and $message -notmatch 'RTSP') 'Missing owner password must not produce camera error'
-  (Field 'password').Text='TestOnly1234!';(Field 'camera').Checked=$true;(Field 'rtsp').Text=''
+  (Field 'password').Text='TestOnly1234!';(Field 'existingCamera').Checked=$false;(Field 'camera').Checked=$true;(Field 'rtsp').Text=''
   Assert ((Field 'rtsp').Enabled) 'Camera checkbox must enable RTSP'
   Assert ((Validate) -match 'RTSP') 'Enabled camera requires valid RTSP'
   (Field 'rtsp').Text='rtspgarbage';Assert ((Validate) -match 'RTSP') 'RTSP prefix alone is not valid'
@@ -133,5 +135,20 @@ if($Scenario -eq 'local-rules'){
  }
  Install-LocalCameraRules -CameraIds @('1','2') -Token ('a'*64)
  Assert ($script:saved.Count -eq 2) 'Must configure both camera IDs'
+}
+if($Scenario -eq 'local-ai'){
+ $global:DiHomeTestMemory=8GB;$global:DiHomeTestNetwork=@()
+ function Get-CimInstance {return @{TotalPhysicalMemory=$global:DiHomeTestMemory}}
+ function icacls.exe {$global:LASTEXITCODE=0}
+ function Invoke-RestMethod {param($Uri,$TimeoutSec,$Headers) $global:DiHomeTestNetwork+=$Uri;if($Uri -eq 'http://127.0.0.1:11434/api/tags'){return @{models=@(@{name='qwen2.5vl:7b'})}};throw 'Unexpected external request'}
+ $tmp=Join-Path ([IO.Path]::GetTempPath()) ('dihome-local-ai-'+[Guid]::NewGuid())
+ try{
+  $failed=$false;try{& (Join-Path $root 'scripts\Install-Cash-AI.ps1') -InstallDirectory $tmp|Out-Null}catch{$failed=$true}
+  Assert $failed 'Low RAM must report local vision model is unavailable'
+  Assert ($global:DiHomeTestNetwork.Count -eq 0) 'Low RAM must not download executables or models'
+  $global:DiHomeTestMemory=32GB
+  & (Join-Path $root 'scripts\Install-Cash-AI.ps1') -InstallDirectory $tmp|Out-Null
+  Assert ($global:DiHomeTestNetwork.Count -eq 2) 'Installed local model should only be checked, not downloaded again'
+ }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Recurse -Force}}
 }
 Write-Output ('PASS '+$Scenario)
