@@ -2,6 +2,19 @@
 
 Eng yangi fayl: `downloads/DiHome-Clinic-Setup.exe`. Server/owner kompyuterida ishlatiladi. Printer kassir kompyuterida qoladi.
 
+## 0.9.1: kamerani o‘rnatmasdan CRM va chekni yangilash
+
+Yangi yuklangan EXE turgan papkada terminal ochib `./DiHome-Clinic-Setup.exe /setup` bajaring. `/setup` muhim: oldingi launcher mavjud bo‘lsa oddiy ikki marta bosish yangilash oynasini ochmay, avvalgi o‘rnatmani ishga tushiradi. Desktop’dagi eski **DiHome-Sozlash** eski EXE’ni ochishi mumkin; avval yangi yuklangan EXE’dan foydalaning.
+
+- **Kamerani ham o‘rnatish / ulash** o‘chiq: RTSP, kamera login/paroli maydonlari o‘chiriladi va tekshirilmaydi, oldingi kiritilgan qiymatlar ishga yuborilmaydi. Agent DVR yuklanmaydi, API chaqirilmaydi, litsenziya talab qilinmaydi. CRM kamera polling’i o‘chiriladi; oldindan o‘rnatilgan Agent DVR xizmati o‘chirilmaydi.
+- **DiHome manzili:** hozirgi server uchun `https://192.168.1.69`. Caddyfile: `C:\Caddy\Caddyfile`. Avval routerda shu IP’ni serverning ishlayotgan Wi-Fi MAC’iga band qilish tavsiya etiladi; installer IP’ni doimiy qilib qo‘ymaydi.
+- **Test bemorlar va ularning yozuvlarini tozalash** o‘chiq bo‘lsa, barcha mavjud bemorlar ham saqlanadi. Faqat belgi yoqilsa va sonlar ko‘rsatilgan tasdiq qabul qilinsa tozalangan yangi nusxaga o‘tiladi.
+- Eski DiHome papkasi, aynan amaldagi SQLite baza, owner login/paroli va rozilikni to‘ldiring. Yetishmagan maydon uchun alohida xabar chiqadi; owner/papka xatosida RTSP so‘ralmaydi.
+
+Installer owner’ni va API backup’ni faqat shu serverdagi `127.0.0.1:5081` orqali tekshiradi, shu sabab eski LAN IP login/zaxirani to‘smaydi. Kod yangilanishidan oldin baza/API zaxirasi, eski kod/data/.env nusxasi olinadi. Caddy’da bitta IPv4 sayt, `tls internal` va `reverse_proxy 127.0.0.1:5081` (yoki `localhost:5081`) bo‘lsa, eski IP yangi manzilga moslanadi. Avval yangi konfiguratsiya `caddy validate` bilan tekshiriladi, original Caddyfile yoniga `Caddyfile.before-dihome-*` zaxirasi yoziladi, so‘ng reload qilinadi. Reload xatosida asl fayl baytma-bayt tiklanadi. Ko‘p saytli, importli yoki maxsus sertifikatli konfiguratsiyani avtomatik qayta yozmaydi — qo‘lda tekshirish uchun to‘xtaydi.
+
+Mavjud Caddy CA ombori saqlanadi; yangi IP uchun shu CA orqali sertifikat beriladi. Yakuniy `https://192.168.1.69/api/health` sertifikat tekshiruvini chetlab o‘tmasdan sinovdan o‘tishi kerak. Kassirda manzilni yangilang, sinov chekini chiqaring, keyin server restartidan so‘ng qayta tekshiring. Sertifikat ogohlantirishi chiqsa, mavjud Caddy CA kassirda ishonchli o‘rnatilganini IT mas’uli tekshirsin.
+
 ## Oldingi ishning aniqlangan holati
 
 Oldingi suhbatdagi server chiqishida `clinic-counter-live.sqlite` va import hisobotida **411 ta yangi xizmat, 399 faol, 12 qoralama** ko‘rsatilgan. Bu katalog klinikadagi bazada; uni GitHub’dagi bo‘sh namuna bilan almashtirish mumkin emas. Hozir klinikaning haqiqiy bazasi bu ishlab chiqish muhitiga ulanmagan, shuning uchun installer joyida sonlarni ko‘rsatadi.
@@ -9,7 +22,7 @@ Oldingi suhbatdagi server chiqishida `clinic-counter-live.sqlite` va import hiso
 ## Birinchi safar
 
 1. Serverdagi mavjud DiHome/Caddy va kassirning eski HTTPS manzilini tekshiring. EXE’ni administrator ruxsati bilan oching. Eski loyiha papkasi, haqiqiy baza va owner hisobini kiriting. **Yangi bo‘sh baza yaratish bu versiyaning oynasida yashirilgan.**
-2. URL — avvalgi ishlagan HTTPS manzil, masalan aynan shu bo‘lsa `https://192.168.1.70`. Caddyfile — o‘sha avvalgi fayl, odatda `C:\Caddy\Caddyfile`. Caddy sertifikati va sozlamasi saqlanadi. Custom CA/storage avtomatik aniqlanmasa installer to‘xtaydi.
+2. URL — serverning hozirgi HTTPS manzili: `https://192.168.1.69` (IP hali shu bo‘lsa). Caddyfile — o‘sha avvalgi fayl, odatda `C:\Caddy\Caddyfile`. Caddy CA ombori va qolgan sozlamalar saqlanadi, yuqoridagi sodda konfiguratsiyada eski sayt IP’si yangilanadi. Custom CA/storage avtomatik aniqlanmasa installer to‘xtaydi.
 3. Barcha mavjud bemor yozuvlari sinov ekaniga ishonch hosil qilib **Test bemorlar va ularning yozuvlarini tozalash**ni belgilang. Belgilanmasa hech bir bemor tozalanmaydi.
 4. Installer yaxlit zaxira va alohida tozalangan ishchi nusxa tayyorlaydi. Oynada saqlanadigan katalog/xodimlar soni va tozalanadigan yozuvlar soni ko‘rinadi. Tasdiqlasangiz yangi nusxaga o‘tiladi. **Asl bazani o‘chirmaydi.** Bekor qilsangiz asl baza tanlangan holatda qoladi.
 5. Tozalash: barcha bemorlar, ularning qabul/tashriflari, to‘lovlari, hisoblari, natijalari va FK orqali bog‘liq yozuvlar. Bemor ma’lumoti JSON’da bo‘lishi mumkinligi uchun oldingi audit, CRM bildirishnomalari va approval so‘rovlari ham yangi nusxadan chiqariladi. Zaxirada ularning asl tarixi saqlanadi. Bemor bilan bog‘liq bo‘lmagan ombor harakatlari saqlanadi; ombor miqdori avtomatik qayta hisoblanmaydi.

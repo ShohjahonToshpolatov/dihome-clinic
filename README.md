@@ -1,5 +1,7 @@
 **Eng yangi Windows EXE:** [DiHome-Clinic-Setup.exe](downloads/DiHome-Clinic-Setup.exe?raw=true) · **[Klinikada o‘rnatish yo‘riqnomasi](docs/YAKUNIY-KLINIKA.md)**. Mavjud bazadagi shifokor/xizmat/narxlar saqlanadi. Alohida belgi va tasdiq bilan test bemorlar zaxiralangan yangi nusxadan tozalanadi; asl baza qoladi. 80 mm logotipli chek, Node/Caddy startup va ixtiyoriy kamera ulanishi mavjud. Kamera litsenziya/modeli va haqiqiy qurilma sinovi joyida yakunlanadi. Keyingi oddiy ochish faqat ishga tushiradi; sozlash uchun `/setup`.
 
+**Installer 0.9.1:** kamera o‘chiq bo‘lsa RTSP/kamera hisobi/Agent DVR talab qilinmaydi; CRM va chek alohida yangilanadi. Yetishmagan maydon aniq ko‘rsatiladi. Hozirgi server URL’i `https://192.168.1.69`; sodda bir saytli Caddy konfiguratsiyasining eski IP’si zaxira va validatsiya bilan moslanadi, original CA saqlanadi. Yangi yuklangan EXE’ni `/setup` bilan oching.
+
 **0.7.0 — Windows kamera nazorati:** Agent DVR’dan reception hodisalari, owner dashboardi, vaqt bo‘yicha video oynasi, qabul/to‘lov nomzodlari, izohli tekshiruv, CSV va mavjud Telegram botiga xabarlar. Bir reception kamerasi uchun. Kamera ulash va AI sozlash joyida bajariladi; avtomatik o‘g‘rilik xulosasi chiqarilmaydi.
 
 - **[Klinikada tezkor ketma-ketlik](docs/KLINIKADA-TEZKOR.md)**

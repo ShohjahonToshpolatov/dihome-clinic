@@ -8,11 +8,14 @@ using System.Windows.Forms;
 using System.Web.Script.Serialization;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 class Setup : Form {
  TextBox caddyConfig=new TextBox(),clinicUrl=new TextBox(),folder=new TextBox(),database=new TextBox(),owner=new TextBox(),password=new TextBox(),rtsp=new TextBox(),cameraUser=new TextBox(),cameraPassword=new TextBox(),log=new TextBox();
  Button install=new Button(); CheckBox consent=new CheckBox(),camera=new CheckBox(),freshMode=new CheckBox(),clearPatients=new CheckBox(); bool running;
  Setup(){
-  Text="DiHome Printer + Camera Setup 0.9";Width=840;Height=760;MinimumSize=new Size(760,700);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10);
+  Text="DiHome Printer + Camera Setup 0.9.1";Width=840;Height=760;MinimumSize=new Size(760,700);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10);
   var grid=new TableLayoutPanel{Dock=DockStyle.Top,ColumnCount=3,AutoSize=true,Padding=new Padding(20)};grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,180));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,90));Controls.Add(grid);
   Add(grid,"Eski DiHome papkasi",folder);var browse=new Button{Text="Tanlash",Dock=DockStyle.Fill};grid.Controls.Add(browse,2,0);browse.Click+=delegate{using(var d=new FolderBrowserDialog()){if(d.ShowDialog()==DialogResult.OK){folder.Text=d.SelectedPath;var files=Directory.Exists(Path.Combine(d.SelectedPath,"data"))?Directory.GetFiles(Path.Combine(d.SelectedPath,"data"),"*live*.sqlite"):new string[0];if(files.Length==1)database.Text=files[0];}}};
   Add(grid,"Asl ishchi baza",database);var file=new Button{Text="Tanlash",Dock=DockStyle.Fill};grid.Controls.Add(file,2,1);file.Click+=delegate{using(var d=new OpenFileDialog{Filter="SQLite|*.sqlite"}){if(d.ShowDialog()==DialogResult.OK)database.Text=d.FileName;}};
@@ -21,9 +24,15 @@ class Setup : Form {
   clinicUrl.Text="http://127.0.0.1:5081";Add(grid,"DiHome manzili",clinicUrl);
   caddyConfig.Text=@"C:\Caddy\Caddyfile";Add(grid,"Mavjud Caddyfile",caddyConfig);
   if(File.Exists(caddyConfig.Text)){var address=Regex.Match(File.ReadAllText(caddyConfig.Text),@"https://[a-zA-Z0-9.:-]+");if(address.Success)clinicUrl.Text=address.Value;}
+  // A stale IP in the original Caddyfile must not become the new install target.
+  try{Uri prior;IPAddress priorIP;if(Uri.TryCreate(clinicUrl.Text,UriKind.Absolute,out prior)&&IPAddress.TryParse(prior.Host,out priorIP)){
+   var active=new List<string>();foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces())if(adapter.OperationalStatus==OperationalStatus.Up&&adapter.GetIPProperties().GatewayAddresses.Count>0)foreach(var ip in adapter.GetIPProperties().UnicastAddresses)if(ip.Address.AddressFamily==AddressFamily.InterNetwork)active.Add(ip.Address.ToString());
+   if(!active.Contains(prior.Host)&&active.Count==1)clinicUrl.Text="https://"+active[0];
+  }}catch{}
   camera.Text="Kamerani ham o'rnatish / ulash";camera.Checked=false;camera.AutoSize=true;grid.Controls.Add(camera,0,9);grid.SetColumnSpan(camera,3);
   consent.Text="Node.js va Agent DVR rasmiy o'rnatuvchilarini yuklash/o'rnatish, DiHome zaxira va yangilash, startup task yaratishga roziman. Agent litsenziyasi alohida.";consent.AutoSize=true;consent.MaximumSize=new Size(720,0);grid.Controls.Add(consent,0,10);grid.SetColumnSpan(consent,3);
-  var note=new Label{Text="DiHome production hozir ishlayotgan bo'lsin (5081 port). Birinchi sozlash uchun internet va haqiqiy kamera RTSP manzili kerak. AI litsenziya/model/hudud yakunda tekshiriladi.",AutoSize=true,MaximumSize=new Size(720,0),Padding=new Padding(0,10,0,10)};grid.Controls.Add(note,0,11);grid.SetColumnSpan(note,3);
+  var note=new Label{AutoSize=true,MaximumSize=new Size(720,0),Padding=new Padding(0,10,0,10)};grid.Controls.Add(note,0,11);grid.SetColumnSpan(note,3);
+  Action cameraState=()=>{rtsp.Enabled=cameraUser.Enabled=cameraPassword.Enabled=camera.Checked;note.Text=camera.Checked?"Kamera yoqilgan: RTSP talab qilinadi. Login/parol kamera talab qilsa kiritiladi; Agent litsenziya/model/hudud joyida tekshiriladi.":"CRM va 80 mm chek mustaqil yangilanadi. RTSP, kamera hisobi va Agent DVR talab qilinmaydi. Yangilash paketlari uchun internet kerak.";consent.Text=camera.Checked?"DiHome zaxira/yangilash, Node.js, Agent DVR va startup sozlashga roziman. Agent litsenziyasi alohida.":"DiHome zaxira/yangilash, kerak bo'lsa Node.js va startup sozlashga roziman. Kamera o'rnatilmaydi.";};camera.CheckedChanged+=delegate{cameraState();};cameraState();
   install.Text="O'rnatish va ulash";install.AutoSize=true;install.Padding=new Padding(15,6,15,6);grid.Controls.Add(install,1,12);install.Click+=Run;
   log.Multiline=true;log.ReadOnly=true;log.ScrollBars=ScrollBars.Vertical;log.Dock=DockStyle.Fill;log.BackColor=Color.White;Controls.Add(log);log.BringToFront();grid.BringToFront();
   freshMode.Text="YANGI ornatish (bosh baza), Xprinter Q80A / 80 mm";freshMode.Checked=false;freshMode.AutoSize=true;freshMode.Dock=DockStyle.Top;Controls.Add(freshMode);freshMode.BringToFront();folder.Text=@"C:\DiHomeClinic";owner.Text="owner";owner.ReadOnly=false;database.Enabled=true;freshMode.CheckedChanged+=delegate{owner.ReadOnly=freshMode.Checked;owner.Text=freshMode.Checked?"admin":"owner";database.Enabled=!freshMode.Checked;};
@@ -32,17 +41,30 @@ class Setup : Form {
  }
  void Add(TableLayoutPanel g,string title,TextBox input){int row=g.RowCount++;input.Dock=DockStyle.Fill;input.Margin=new Padding(4,6,4,6);g.Controls.Add(new Label{Text=title,AutoSize=true,Anchor=AnchorStyles.Left},0,row);g.Controls.Add(input,1,row);}
  void Append(string s){if(s!=null&&!IsDisposed)BeginInvoke((Action)(()=>log.AppendText(s+Environment.NewLine)));}
+ string ValidateInputs(){
+  if(string.IsNullOrWhiteSpace(folder.Text)||!Directory.Exists(folder.Text))return "Eski DiHome papkasini to'g'ri tanlang.";
+  if(!File.Exists(database.Text))return "Asl ishchi SQLite baza faylini tanlang.";
+  if(string.IsNullOrWhiteSpace(owner.Text))return "Owner loginini kiriting.";
+  if(password.Text.Length==0)return "Owner parolini kiriting.";
+  if(!consent.Checked)return "Zaxira olish va yangilash roziligini belgilang.";
+  Uri url;if(!Uri.TryCreate(clinicUrl.Text,UriKind.Absolute,out url)||(url.Scheme!="http"&&url.Scheme!="https")||url.UserInfo!=""||url.AbsolutePath!="/"||url.Query!=""||url.Fragment!="")return "DiHome manzilini kiriting, masalan https://192.168.1.69";
+  if(url.Scheme=="https"&&!File.Exists(caddyConfig.Text))return "HTTPS uchun mavjud Caddyfile faylini tanlang.";
+  if(camera.Checked){Uri stream;if(!Uri.TryCreate(rtsp.Text.Trim(),UriKind.Absolute,out stream)||(stream.Scheme!="rtsp"&&stream.Scheme!="rtsps")||string.IsNullOrWhiteSpace(stream.Host))return "Kamera yoqilgan: haqiqiy rtsp:// yoki rtsps:// video manzilini kiriting.";}
+  return null;
+ }
+ Dictionary<string,string> CreateJob(){
+  return new Dictionary<string,string>{{"enable_camera",camera.Checked?"1":"0"},{"clinic_path",folder.Text},{"database_path",database.Text},{"owner",owner.Text.Trim()},{"owner_password",password.Text},{"rtsp",camera.Checked?rtsp.Text.Trim():""},{"camera_user",camera.Checked?cameraUser.Text:""},{"camera_password",camera.Checked?cameraPassword.Text:""},{"clinic_url",clinicUrl.Text.Trim()},{"new_install","0"},{"caddy_config",caddyConfig.Text},{"launcher_exe",Application.ExecutablePath},{"clear_patients",clearPatients.Checked?"1":"0"}};
+ }
  void Run(object sender,EventArgs e){
-  if(!consent.Checked||(!freshMode.Checked&&(!Directory.Exists(folder.Text)||!File.Exists(database.Text)))||string.IsNullOrWhiteSpace(folder.Text)||password.Text.Length==0||(camera.Checked&&!rtsp.Text.StartsWith("rtsp"))){MessageBox.Show("Papka, asl baza, parol, RTSP va rozilikni to'ldiring.");return;}
+  var validation=ValidateInputs();if(validation!=null){MessageBox.Show(validation);return;}
   try{
    string stage=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"DiHomeSetup",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(stage);
    var permission=new ProcessStartInfo("icacls.exe","\""+stage+"\" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};using(var acl=Process.Start(permission)){acl.StandardOutput.ReadToEnd();acl.WaitForExit();if(acl.ExitCode!=0)throw new Exception("Folder protection failed");}
    string zip=Path.Combine(stage,"payload.zip");using(var resource=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))using(var output=File.Create(zip)){resource.CopyTo(output);}ZipFile.ExtractToDirectory(zip,Path.Combine(stage,"app"));
-   var data=new Dictionary<string,string>{{"enable_camera",camera.Checked?"1":"0"},{"clinic_path",folder.Text},{"database_path",database.Text},{"owner",owner.Text},{"owner_password",password.Text},{"rtsp",rtsp.Text},{"camera_user",cameraUser.Text},{"camera_password",cameraPassword.Text}};
-   data["clinic_url"]=clinicUrl.Text;data["new_install"]=freshMode.Checked?"1":"0";data["caddy_config"]=caddyConfig.Text;data["launcher_exe"]=Application.ExecutablePath;data["clear_patients"]=clearPatients.Checked?"1":"0";
+   var data=CreateJob();bool cameraRequested=data["enable_camera"]=="1";
    string job=Path.Combine(stage,"job.json");File.WriteAllText(job,new JavaScriptSerializer().Serialize(data));password.Clear();cameraPassword.Clear();rtsp.Clear();
    var info=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell\\v1.0\\powershell.exe"),"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(stage,"app","installer","Install-All.ps1")+"\" -JobFile \""+job+"\""){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-   var process=new Process{StartInfo=info,EnableRaisingEvents=true};process.OutputDataReceived+=(s,a)=>Append(a.Data);process.ErrorDataReceived+=(s,a)=>{if(a.Data!=null)Append("Bosqich xatosi. Oynadagi oxirgi yo'riqnomani tekshiring.");};process.Exited+=delegate{int code=process.ExitCode;try{File.Delete(job);}catch{};BeginInvoke((Action)(()=>{running=false;install.Enabled=true;log.AppendText(code==0?"\r\nSozlash bajarildi. Ochilgan Agent oynasida litsenziya/model/joyida sinovni yakunlang.":"\r\nSozlash tugamadi. Yuqoridagi bosqichni tekshirib qayta urinishingiz mumkin." );}));};
+   var process=new Process{StartInfo=info,EnableRaisingEvents=true};process.OutputDataReceived+=(s,a)=>Append(a.Data);process.ErrorDataReceived+=(s,a)=>{if(a.Data!=null)Append("Bosqich xatosi. Oynadagi oxirgi yo'riqnomani tekshiring.");};process.Exited+=delegate{int code=process.ExitCode;try{File.Delete(job);}catch{};BeginInvoke((Action)(()=>{running=false;install.Enabled=true;log.AppendText(code==0?(cameraRequested?"\r\nCRM/chek yangilandi. Agent oynasida litsenziya/model va kamera sinovini yakunlang.":"\r\nCRM va 80 mm chek yangilandi. Kamera/Agent DVR o'rnatilmadi. Kassirda sinov chekini chiqaring."):"\r\nSozlash tugamadi. Yuqoridagi bosqichni tekshirib qayta urinishingiz mumkin." );}));};
    running=true;install.Enabled=false;process.Start();process.BeginOutputReadLine();process.BeginErrorReadLine();
   }catch(Exception ex){running=false;install.Enabled=true;MessageBox.Show("Setup ishga tushmadi: "+ex.Message);}
  }

@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {Clinic} from '../src/clinic.mjs';
+test('Windows updater backs up and retains exact existing live database, doctors, prices and env',{skip:process.platform!=='win32'},async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'dihome-update-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ await mkdir(join(dir,'data'));await mkdir(join(dir,'src'));
+ const file=join(dir,'data','clinic-counter-live.sqlite');const c=new Clinic({file,seed:true});
+ c.run("UPDATE users SET name='Preserved local doctor' WHERE id=3");c.run("UPDATE services SET price=987654 WHERE id=(SELECT MIN(id) FROM services)");
+ const count=c.get('SELECT COUNT(*) n FROM patients').n;assert.ok(count>0);c.close();
+ const before=await readFile(file),env='CLINIC_DB_FILE='+file.replaceAll('\\','/')+'\nCLINIC_MODE=production\nCLINIC_TEST_SENTINEL=retain-existing-setting\n';
+ await writeFile(join(dir,'.env'),env);await writeFile(join(dir,'package.json'),' {"name":"dihome-clinic"}');await writeFile(join(dir,'src','old-local-marker.txt'),'old code backup');
+ await promisify(execFile)('powershell.exe',['-NoProfile','-File',fileURLToPath(new URL('../scripts/Update-Clinic.ps1',import.meta.url)),'-ClinicPath',dir,'-HealthUrl','http://127.0.0.1:1/api/health'],{timeout:60000});
+ assert.deepEqual(await readFile(file),before);assert.equal(await readFile(join(dir,'.env'),'utf8'),env);
+ const backups=await readdir(join(dir,'backups'));assert.equal(backups.length,1);const backup=join(dir,'backups',backups[0]);
+ assert.deepEqual(await readFile(join(backup,'data','clinic-counter-live.sqlite')),before);assert.equal(await readFile(join(backup,'.env'),'utf8'),env);assert.equal(await readFile(join(backup,'src','old-local-marker.txt'),'utf8'),'old code backup');
+ assert.match(await readFile(join(dir,'scripts','Clinic-Caddy-Endpoint.ps1'),'utf8'),/Get-ClinicCaddyPlan/);
+});
