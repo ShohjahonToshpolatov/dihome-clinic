@@ -34,6 +34,11 @@ if($Scenario -eq 'form'){
   (Field 'rtsp').Text='rtsps://192.168.1.20:554/channel/1';(Field 'cameraUser').Text='';(Field 'cameraPassword').Text=''
   Assert ([string]::IsNullOrEmpty((Validate))) 'Camera credentials are optional for streams without authentication'
   (Field 'clearPatients').Checked=$true;$job=$type.GetMethod('CreateJob',$flags).Invoke($form,@());Assert ($job['clear_patients'] -eq '1') 'Cleanup opt-in must reach backend'
+  Assert ($null -ne $type.GetField('existingCamera',$flags)) 'Installer must support attaching the already configured reception camera'
+  (Field 'existingCamera').Checked=$true;(Field 'rtsp').Text='';(Field 'cameraId').Text='1'
+  Assert ([string]::IsNullOrEmpty((Validate))) 'Existing Agent camera must not require a second RTSP or recorder password'
+  Assert (-not (Field 'rtsp').Enabled) 'Existing camera mode must disable recorder settings'
+  $job=$type.GetMethod('CreateJob',$flags).Invoke($form,@());Assert ($job['use_existing_camera'] -eq '1' -and $job['existing_camera_id'] -eq '1' -and $job['rtsp'] -eq '') 'Existing camera ID must reach the installer without recorder credentials'
  }finally{$form.Dispose();Remove-Item -LiteralPath $tmp -Recurse -Force}
 }
 if($Scenario -in @('camera-off','cleanup-off')){
@@ -95,5 +100,13 @@ if($Scenario -eq 'https-backup'){
    Assert (@(Get-ChildItem -LiteralPath $tmp -Filter '*.candidate-*').Count -eq 0) 'Temporary configs must be removed'
   }
  }finally{$env:XDG_DATA_HOME=$oldData;$env:XDG_CONFIG_HOME=$oldConfig;Remove-Item Env:\DIHOME_TEST_FAIL -ErrorAction SilentlyContinue;Remove-Item -LiteralPath $tmp -Recurse -Force}
+}
+if($Scenario -eq 'existing-camera'){
+ $helper=Join-Path $root 'scripts\Existing-Agent-Camera.ps1';Assert (Test-Path -LiteralPath $helper) 'Missing existing camera attachment helper';. $helper
+ $script:requests=@()
+ function Invoke-RestMethod {param($Uri,$TimeoutSec,$MaximumRedirection) $script:requests+=[string]$Uri;return @{objectList=@(@{id=1;typeID=2;name='DiHome Reception D15';data=@{connected=$true}},@{id=2;typeID=2;name='Other camera'})}}
+ $camera=Get-ExistingAgentCamera -CameraId '1';Assert ($camera.oid -eq '1') 'Must select only requested reception camera'
+ Assert ($script:requests.Count -eq 1 -and $script:requests[0] -eq 'http://127.0.0.1:8090/command/getObjects') 'Attachment must only read Agent configuration'
+ $failed=$false;try{Get-ExistingAgentCamera -CameraId '99'|Out-Null}catch{$failed=$true};Assert $failed 'Missing camera must be refused without adding another'
 }
 Write-Output ('PASS '+$Scenario)

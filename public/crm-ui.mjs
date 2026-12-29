@@ -1,3 +1,4 @@
+import {cameraDashboardMarkup} from './camera-ui.mjs';
 export function createCrmUI(ctx) {
   const {
     t,
@@ -87,7 +88,7 @@ export function createCrmUI(ctx) {
       newAction = role("admin", "manager", "reception", "cashier", "doctor")
         ? button("quick_entry", "quick-visit", "", "primary", "plus")
         : button("take_payment", "new-payment", "", "primary", "wallet");
-    return `<section class="crm-intro"><div><span class="section-eyebrow">DiHome Medical Hospital</span><h2>${esc(heading)}</h2><p>${esc(t(role("doctor") ? "own_overview" : "clinic_overview"))}</p></div>${newAction}</section><section class="metrics">${r ? metric("today_received", money(r.received), "wallet", "green") : metric("patients_today", today.length, "calendar")}${m ? metric("monthly_received", money(m.received), "chart", "blue") : metric("total_patients", s.patients.length, "users", "blue")}${metric(role("doctor") ? "own_patient_debt" : "patient_debt", money(debt()), "expense", "rose")}${metric(role("doctor") ? "my_patients" : "total_patients", s.patients.length, "users", "purple")}</section>
+    return `<section class="crm-intro"><div><span class="section-eyebrow">DiHome Medical Hospital</span><h2>${esc(heading)}</h2><p>${esc(t(role("doctor") ? "own_overview" : "clinic_overview"))}</p></div>${newAction}</section>${role('admin')?cameraDashboardMarkup(s.camera_summary,esc):''}<section class="metrics">${r ? metric("today_received", money(r.received), "wallet", "green") : metric("patients_today", today.length, "calendar")}${m ? metric("monthly_received", money(m.received), "chart", "blue") : metric("total_patients", s.patients.length, "users", "blue")}${metric(role("doctor") ? "own_patient_debt" : "patient_debt", money(debt()), "expense", "rose")}${metric(role("doctor") ? "my_patients" : "total_patients", s.patients.length, "users", "purple")}</section>
    <div class="crm-dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>${esc(t("expected_today"))}</h2><span class="muted small">${dateText(s.today)}</span></div><span class="count-badge">${today.length}</span></div>${table(
      ["time", "patient", "doctor", "actions"],
      today

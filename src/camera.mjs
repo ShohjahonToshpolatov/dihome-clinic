@@ -64,14 +64,15 @@ export class CameraMonitor {
   }
   notify(id,kind,title,stamp){
     const event=this.c.get('SELECT occurred_at FROM camera_events WHERE id=?',id);
-    this.c.run('INSERT INTO crm_notifications(kind,title,details,created_at) VALUES(?,?,?,?)',kind,title,JSON.stringify({entity_id:id,camera_event_id:id,occurred_at:event.occurred_at}),stamp);
+    const full=this.c.get('SELECT * FROM camera_events WHERE id=?',id),assessment=this.assessment(full);
+    this.c.run('INSERT INTO crm_notifications(kind,title,details,created_at) VALUES(?,?,?,?)',kind,title,JSON.stringify({entity_id:id,camera_event_id:id,occurred_at:event.occurred_at,assessment:assessment?.code,window_to:full.due_at}),stamp);
   }
   process(){
     const now=this.c.stamp();
     this.c.tx(()=>{
       for(const event of this.c.all("SELECT * FROM camera_events WHERE status='pending' AND due_at<=? LIMIT 100",now)){
         this.c.run("UPDATE camera_events SET status='needs_review' WHERE id=?",event.id);
-        if(!event.is_demo)this.notify(event.id,'camera_review',event.camera_name+' — reception hodisasini tekshiring',now);
+        if(!event.is_demo&&this.assessment(event).code==='no_registration')this.notify(event.id,'camera_review',event.camera_name+' — yangi bemor/qabul yozuvi topilmadi; tekshirish kerak',now);
       }
     });
   }
@@ -80,7 +81,25 @@ export class CameraMonitor {
     const from=new Date(Date.parse(event.occurred_at)-120000).toISOString(), to=event.due_at;
     return this.c.all(`SELECT 'payment' kind,id,patient_id,created_at,amount FROM payments WHERE created_at>=? AND created_at<=? AND kind!='refund'
       UNION ALL SELECT 'appointment' kind,id,patient_id,created_at,NULL amount FROM appointments WHERE created_at>=? AND created_at<=? AND status!='cancelled'
-      ORDER BY created_at LIMIT 20`,from,to,from,to);
+      UNION ALL SELECT 'patient' kind,id,id patient_id,created_at,NULL amount FROM patients WHERE created_at>=? AND created_at<=?
+      ORDER BY created_at LIMIT 20`,from,to,from,to,from,to);
+  }
+  assessment(event){
+    if(event.type!=='person')return null;
+    const from=new Date(Date.parse(event.occurred_at)-120000).toISOString(),to=event.due_at;
+    // Payments are context, not proof that reception registered a patient.
+    const registrations=this.c.get(`SELECT
+      (SELECT COUNT(*) FROM patients WHERE created_at>=? AND created_at<=?)+
+      (SELECT COUNT(*) FROM appointments WHERE created_at>=? AND created_at<=? AND status!='cancelled') n`,from,to,from,to).n;
+    const code=+this.c.now()<Date.parse(to)?'waiting':registrations?'registration_nearby':'no_registration';
+    const message={waiting:'Yangi bemor yoki qabul yozuvi kutilmoqda.',registration_nearby:'Yaqin vaqtda bemor/qabul yozuvi bor. Aynan shu odamga tegishliligi tasdiqlanmagan.',no_registration:'Belgilangan vaqt ichida yangi bemor yoki qabul yozuvi topilmadi. Tekshirish kerak.'}[code];
+    return {code,message,registrations,window_from:from,window_to:to,identity_verified:false};
+  }
+  summary(){
+    this.process();
+    const active=this.c.all("SELECT * FROM camera_events WHERE is_demo=0 AND type='person' AND status IN('pending','needs_review') ORDER BY occurred_at DESC");
+    const missing=active.filter(e=>e.status==='needs_review'&&this.assessment(e).code==='no_registration');
+    return {no_registration:missing.length,pending:active.filter(e=>e.status==='pending').length,recent:missing.slice(0,5).map(e=>({id:e.id,camera_name:e.camera_name,occurred_at:e.occurred_at,due_at:e.due_at,message:this.assessment(e).message}))};
   }
   list(actor,{from,to,status}={}){
     permit(actor,['admin']);this.process();
@@ -91,7 +110,7 @@ export class CameraMonitor {
     }
     if(status){if(!['pending','needs_review','confirmed','dismissed','system'].includes(status))fail('camera_invalid_value');clauses.push('status=?');params.push(status);}
     const rows=this.c.all('SELECT * FROM camera_events'+(clauses.length?' WHERE '+clauses.join(' AND '):'')+' ORDER BY occurred_at DESC,id DESC LIMIT 500',...params);
-    return {camera:cfg,events:rows.map(e=>({...e,candidates:this.candidates(e)})),limit:500,
+    return {camera:cfg,events:rows.map(e=>({...e,candidates:this.candidates(e),assessment:this.assessment(e)})),summary:this.summary(),limit:500,
       counts:this.c.get("SELECT COUNT(*) total,COALESCE(SUM(status='pending'),0) pending,COALESCE(SUM(status='needs_review'),0) needs_review FROM camera_events WHERE is_demo=0")};
   }
   review(data,actor){

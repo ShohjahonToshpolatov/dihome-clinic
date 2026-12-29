@@ -1,5 +1,10 @@
 const statuses={pending:'Kutilmoqda',needs_review:'Tekshirish kerak',confirmed:'Tekshirildi',dismissed:'Izohlandi',system:'Tizim hodisasi'};
 const moment=value=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Tashkent',dateStyle:'short',timeStyle:'medium'}).format(new Date(value));
+export const registrationMessage=event=>event.assessment?.message||'Hodisa yozuvlari tekshirilmoqda.';
+export function cameraDashboardMarkup(summary,esc){
+  if(!summary)return '';
+  return `<section class="panel"><div class="panel-heading"><h2>Reception nazorati</h2><a href="#camera" class="count-badge">${summary.no_registration} tekshirish kerak</a></div><p class="info-note">${summary.pending} hodisa uchun yangi bemor/qabul yozuvi kutilmoqda. Odam shaxsi avtomatik tasdiqlanmaydi.</p>${summary.recent.map(e=>`<p><strong>${moment(e.occurred_at)}</strong> · ${esc(e.camera_name)} — ${esc(e.message)} <a href="#camera">Hodisa #${e.id}</a></p>`).join('')}${summary.no_registration?'':'<p class="muted small">Hozircha yozuvsiz reception hodisasi aniqlanmagan. Bu kamera ulanganini tasdiqlamaydi; ulanishni Kamera nazoratida tekshiring.</p>'}</section>`;
+}
 export function createCameraUI({api,esc,toast}){
   let timer, generation=0, filters='';
   const timeline=(base,event)=>{
@@ -69,10 +74,10 @@ export function createCameraUI({api,esc,toast}){
   function render(data,panel){
     const c=data.camera;
     panel.querySelector('#camera-summary').innerHTML=`<div class="camera-stats"><strong>${data.counts.needs_review} tekshirish kerak</strong><span>${data.counts.pending} kutilmoqda</span><span>Oxirgi signal: ${c.last_received_at?moment(c.last_received_at):'hali yo‘q'}</span><span>${esc(c.connection==='offline'?'Uzilish bildirildi':c.connection==='connected'?'Oxirgi signal olindi (doimiy health-check emas)':'Ulanish tekshirilmagan')}</span></div>`;
-    panel.querySelector('#camera-events').innerHTML=data.events.length?data.events.map(e=>`<article class="camera-event"><div class="panel-heading"><h3>${e.is_demo?'SINOV · ':''}${esc(e.camera_name)} · ${esc(({person:'Reception hodisasi',offline:'Kamera uzildi',online:'Kamera qayta ulandi'})[e.type])}</h3><span class="pill ${e.status==='needs_review'?'amber':'blue'}">${statuses[e.status]}</span></div>
+      panel.querySelector('#camera-events').innerHTML=data.events.length?data.events.map(e=>`<article class="camera-event"><div class="panel-heading"><h3>${e.is_demo?'SINOV · ':''}${esc(e.camera_name)} · ${esc(({person:'Reception hodisasi',offline:'Kamera uzildi',online:'Kamera qayta ulandi'})[e.type])}</h3><span class="pill ${e.status==='needs_review'?'amber':'blue'}">${statuses[e.status]}</span></div>
       <strong>${moment(e.occurred_at)}</strong><small class="cell-small">Qabul qilindi: ${moment(e.received_at)} · #${e.id}</small>
-      ${e.type==='person'?`<p>${e.candidates.length?'Yaqin vaqtda yozuvlar bor. Aynan shu odamga tegishliligini videodan tekshiring.':'Belgilangan oraliqda qabul/to‘lov yozuvi topilmadi.'} ${e.status==='pending'?'Kutish muddati: '+moment(e.due_at):''}</p>
-      ${e.candidates.length?`<details><summary>Yaqin vaqtdagi yozuvlar (${e.candidates.length}, ko‘pi bilan 20)</summary><ul>${e.candidates.map(r=>`<li>${r.kind==='payment'?'To‘lov':'Qabul'} #${r.id} · bemor #${r.patient_id} · ${moment(r.created_at)}${r.amount?' · '+r.amount+' UZS':''}</li>`).join('')}</ul></details>`:''}`:''}
+      ${e.type==='person'?`<p>${esc(registrationMessage(e))} ${e.status==='pending'?'Kutish muddati: '+moment(e.due_at):''}</p><small>Shu vaqtdan 2 daqiqa oldin boshlab kutish muddati tugaguncha kiritilgan yozuvlar solishtiriladi. To‘lovning o‘zi ro‘yxatga olish hisoblanmaydi.</small>
+      ${e.candidates.length?`<details><summary>Yaqin vaqtdagi yozuvlar (${e.candidates.length}, ko‘pi bilan 20)</summary><ul>${e.candidates.map(r=>`<li>${({payment:'To‘lov',appointment:'Qabul',patient:'Yangi bemor'})[r.kind]} #${r.id} · bemor #${r.patient_id} · ${moment(r.created_at)}${r.amount?' · '+r.amount+' UZS':''}</li>`).join('')}</ul></details>`:''}`:''}
       ${e.note?`<p>Izoh: ${esc(e.note)} · ${e.reviewed_at?moment(e.reviewed_at):''}</p>`:''}
       <div class="row-actions">${!e.is_demo?`<a class="btn secondary" href="${esc(timeline(c.agent_url,e))}" target="_blank" rel="noopener noreferrer">Shu vaqt videosini ochish</a>`:''}
       <button class="btn secondary" data-camera-review="confirmed" data-id="${e.id}">Tekshirildi</button><button class="btn secondary" data-camera-review="dismissed" data-id="${e.id}">Sabab bilan izohlash</button></div>

@@ -5,6 +5,7 @@ $job=Get-Content -LiteralPath $JobFile -Raw | ConvertFrom-Json
 $root=[IO.Path]::GetFullPath($job.clinic_path)
 $fresh=$job.new_install -eq '1'
 $cameraEnabled=$job.enable_camera -eq '1'
+$useExistingCamera=$cameraEnabled -and $job.use_existing_camera -eq '1'
 $source=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $clinicUrl=if($job.clinic_url){$job.clinic_url.TrimEnd('/')}else{'http://127.0.0.1:5081'}
 $clinicUri=[Uri]$clinicUrl
@@ -43,7 +44,8 @@ try{
  if(-not $fresh -and -not(Test-Path -LiteralPath $database -PathType Leaf)){throw 'Original live database file not found.'}
  if(-not(Test-Path -LiteralPath (Join-Path $root '.env'))){throw 'Original .env file not found.'}
  if($job.clear_patients -eq '1' -and (Select-String -LiteralPath (Join-Path $root '.env') -Pattern '^CLINIC_PATIENT_CLEANUP_DONE=1$' -Quiet)){throw 'Patient cleanup was already applied. Disable the cleanup checkbox to update or configure cameras.'}
- if($cameraEnabled -and $job.rtsp -notmatch '^rtsps?://[^/\s]+'){throw 'Camera enabled: a valid RTSP address is required.'}
+ if($useExistingCamera){. (Join-Path $source 'scripts\Existing-Agent-Camera.ps1');$existingAgentCamera=Get-ExistingAgentCamera -CameraId $job.existing_camera_id}
+ if($cameraEnabled -and -not $useExistingCamera -and $job.rtsp -notmatch '^rtsps?://[^/\s]+'){throw 'Camera enabled: a valid RTSP address is required.'}
  Step '1/8: DiHome owner hisobi va zaxira tekshirilmoqda...'
  $session=New-Object Microsoft.PowerShell.Commands.WebRequestSession
  if(-not $fresh){
@@ -54,13 +56,9 @@ try{
   for($i=0;$i -lt 20;$i++){try{$probe=Invoke-RestMethod 'http://127.0.0.1:5081/api/health' -TimeoutSec 2;if($probe.ok){$oldReady=$true;break}}catch{};Start-Sleep -Seconds 1}
   if(-not $oldReady){throw 'Existing DiHome did not start from the selected folder.'}
  }
- # Local backup/auth does not depend on the old LAN IP or a running Caddy.
- $login=Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/login' -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
- if($login.user.role -ne 'admin' -or $login.user.must_change_password){throw 'An active owner account with a completed password change is required.'}
- $health=Invoke-RestMethod 'http://127.0.0.1:5081/api/health'
- if($health.demo){throw 'Production DiHome must be running before installation.'}
- $headers=@{'x-csrf-token'=$login.csrf}
- Invoke-RestMethod -Uri 'http://127.0.0.1:5081/api/backup' -Method Post -ContentType 'application/json' -Body '{}' -WebSession $session -Headers $headers | Out-Null
+ . (Join-Path $source 'scripts\Clinic-Local-Backup.ps1')
+ $backupName=Invoke-ClinicLocalBackup -Owner $job.owner -Password $job.owner_password
+ Step ('Yaxlit baza zaxirasi: '+$backupName)
  }
  Step '2/8: Windows dasturlari tekshirilmoqda...'
  $nodeCommand=Get-Command node.exe -ErrorAction SilentlyContinue
@@ -130,6 +128,13 @@ try{
  if(-not $finalHealth.ok -or $finalHealth.application -ne 'DiHome Medical Hospital'){throw 'Clinic HTTPS health failed. Check the current IP, original Caddy CA trust and Caddy task log.'}
  & (Join-Path $root 'scripts\Save-Launcher.ps1') -ClinicPath $root -ClinicUrl $clinicUrl -Caddy:$caddyEnabled -LauncherExe $job.launcher_exe
  if($cameraEnabled){
+ if($useExistingCamera){
+  $login=Invoke-RestMethod -Uri ($clinicUrl+'/api/login') -Method Post -ContentType 'application/json' -Body (@{username=$job.owner;password=$job.owner_password}|ConvertTo-Json) -WebSession $session
+  Invoke-RestMethod -Uri ($clinicUrl+'/api/camera/config') -Method Post -ContentType 'application/json' -Body (@{agent_url='http://127.0.0.1:8090';camera_id=[string]$existingAgentCamera.oid;name=$existingAgentCamera.name;wait_minutes=10}|ConvertTo-Json) -WebSession $session -Headers @{'x-csrf-token'=$login.csrf}|Out-Null
+  Step 'Mavjud reception kamera DiHome ga ulandi. Agent kamera/RTSP/AI/yozuv/litsenziya sozlamalari ozgarmadi.'
+  Step 'Object Found -> Trigger Alert hodisasi va shu vaqtda CRM yozuvi yoqligini joyida sinang. Kutish muddati: 10 daqiqa.'
+  Start-Process ($clinicUrl+'/#camera')
+ }else{
  Step '5/8: Agent DVR ornatilmoqda...'
  try{$agentStatus=Agent 'getStatus'}catch{$agentStatus=$null}
  if(-not $agentStatus){
@@ -160,6 +165,7 @@ try{
  if($pending){Step 'HOLAT: KAMERA / AI SOZLASHNI YAKUNLASH KERAK.'}else{Step 'HOLAT: ULANDI. AI ANIQLIGI VA VIDEO SAQLASHNI JOYIDA SINANG.'}
  Start-Process ($clinicUrl+'/#camera')
  Start-Process 'http://127.0.0.1:8090'
+ }
  }else{
   Step 'CRM VA 80 MM CHEK YANGILANDI. Kamera/Agent DVR ornatilmadi; keyingi ochish faqat DiHome ni ishga tushiradi.'
   Start-Process $clinicUrl

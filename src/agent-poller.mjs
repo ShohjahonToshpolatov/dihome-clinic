@@ -10,7 +10,7 @@ export class AgentPoller {
    if(!response.ok)throw Error('Agent API unavailable');const data=await response.json();if(!Array.isArray(data.alerts))throw Error('Agent alert format unsupported');
    for(const alert of data.alerts){
     const tags=Array.isArray(alert.tags)?alert.tags:String(alert.tags||'').split(/[,;\s]+/);
-    if(Number(alert.ot)!==2||String(alert.oid)!==cfg.camera_id||!tags.some(t=>t.toLowerCase()==='person')||!/^\d+$/.test(String(alert.id)))continue;
+    if(Number(alert.ot)!==2||String(alert.oid)!==cfg.camera_id||!tags.some(t=>['person','человек','odam','одам'].includes(String(t).trim().toLowerCase()))||!/^\d+$/.test(String(alert.id)))continue;
     if(!Number.isFinite(Date.parse(alert.utc)))continue;
     if(Date.parse(alert.utc)<Date.now()-7*86400000)continue;
     this.monitor.ingest({event_id:'agent-'+cfg.camera_id+'-'+alert.id+'-'+Date.parse(alert.utc),camera_id:cfg.camera_id,type:'person',occurred_at:alert.utc});

@@ -42,6 +42,7 @@ test('camera monitoring: authenticated ingest, delayed review, candidates and ow
     const d=await r.json();return {'content-type':'application/json',cookie:r.headers.get('set-cookie').split(';')[0],'x-csrf-token':d.csrf};
   };
   const owner=await login('admin'), cashier=await login('cashier');
+  clock=new Date(+clock+300000); // Seed records predate the reception observation window.
   const get=(path,h=owner)=>fetch(base+'/api/'+path,{headers:h});
   const post=(path,d,h=owner)=>fetch(base+'/api/'+path,{method:'POST',headers:h,body:JSON.stringify(d)});
   assert.equal((await get('camera')).status,200,'camera owner dashboard exists');
@@ -64,6 +65,8 @@ test('camera monitoring: authenticated ingest, delayed review, candidates and ow
   clock=new Date(+clock+121000);
   d=await(await get('camera')).json();
   assert.equal(d.events[0].status,'needs_review');
+  const ownerState=await(await get('state')).json();assert.equal(ownerState.camera_summary.no_registration,1);assert.equal(ownerState.camera_summary.recent[0].occurred_at,event.occurred_at);
+  assert.equal((await(await get('state',cashier)).json()).camera_summary,undefined,'reception warnings remain owner-only');
   assert.equal(app.clinic.get("SELECT COUNT(*) n FROM crm_notifications WHERE kind='camera_review'").n,1);
   const notice=app.clinic.get("SELECT * FROM crm_notifications WHERE kind='camera_review'");
   assert.equal(JSON.parse(notice.details).occurred_at,event.occurred_at,'owner notification retains actual event time');

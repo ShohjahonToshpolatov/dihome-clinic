@@ -96,6 +96,7 @@ export async function createApp({ production = false, file = defaultDatabaseFile
     const today = clinic.today();
     const state = { telegram:telegram.status(user),user: safeUser(user), today, settings: Object.fromEntries(clinic.all('SELECT key,value FROM settings WHERE key!=?', 'demo_seeded').map(s => [s.key, s.value])), diets: clinic.all("SELECT diet,COUNT(*) count FROM admissions WHERE status='active' GROUP BY diet") };
     if(allClinical.includes(user.role)&&!['laboratory','diagnostics'].includes(user.role))state.crm=clinic.crmState(user);
+    if(user.role==='admin')state.camera_summary=camera.summary();
     state.departments=clinic.all("SELECT d.*,(SELECT COUNT(*) FROM services s WHERE s.department_code=d.code AND s.active=0 AND s.source_status='unconfirmed') pending_services FROM departments d ORDER BY d.name");
     if(user.role==='admin') state.service_drafts=clinic.all("SELECT * FROM services WHERE active=0 AND source_status='unconfirmed' ORDER BY name");
     if (allClinical.includes(user.role)) {
@@ -209,7 +210,7 @@ export async function createApp({ production = false, file = defaultDatabaseFile
         if(path==='/api/camera/export'){
           const data=camera.list(user,Object.fromEntries(url.searchParams));
           res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="dihome-camera.csv"'});
-          res.end(csv(data.events.map(({candidates,...e})=>({...e,candidate_count:candidates.length}))));return;
+          res.end(csv(data.events.map(({candidates,assessment,...e})=>({...e,candidate_count:candidates.length,registration_assessment:assessment?.code||'',registration_message:assessment?.message||'',registration_count:assessment?.registrations??'',window_from:assessment?.window_from||'',window_to:assessment?.window_to||''}))));return;
         }
         const locale=languages.some(([code])=>code===url.searchParams.get('lang'))?url.searchParams.get('lang'):'uz-Latn';
         const paper=['58','80','A4'].includes(url.searchParams.get('paper'))?url.searchParams.get('paper'):'80';
